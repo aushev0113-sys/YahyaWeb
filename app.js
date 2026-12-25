@@ -1165,17 +1165,6 @@
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="card ayat-card">' +
-        '<p class="eyebrow">Аят из Корана</p>' +
-        '<p class="ayat-arabic">وَخَلَقْنَاكُمْ أَزْوَاجًا</p>' +
-        '<p class="ayat-transcription">Ва халякнакум азваджа</p>' +
-        '<p class="ayat-translation">И создали Мы вас парами.</p>' +
-        '<p class="card-source">Коран, 78:8 · сура «Ан-Наба»</p>' +
-        '<div class="card-actions">' +
-          '<button type="button" class="btn small gold" data-listen="ayat:78:8">' + ICONS.play + '<span>Слушать</span></button>' +
-          '<button type="button" class="btn small" id="ayatShareBtn">' + ICONS.story + '<span>Поделиться</span></button>' +
-        '</div>' +
-      '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">Ифтар и сухур</p>' +
         '<div class="iftar-grid">' +
@@ -1212,17 +1201,6 @@
       '</div>' : '');
 
     bindListenButtons(root);
-    var ayatShareBtn = document.getElementById('ayatShareBtn');
-    if (ayatShareBtn) {
-      ayatShareBtn.addEventListener('click', function () {
-        shareStory('dua', {
-          arabic: 'وَخَلَقْنَاكُمْ أَزْوَاجًا',
-          transcription: 'Ва халякнакум азваджа',
-          translation: 'И создали Мы вас парами.',
-          source: 'Коран, 78:8'
-        });
-      });
-    }
     var shareScheduleBtn = document.getElementById('shareScheduleBtn');
     if (shareScheduleBtn) {
       shareScheduleBtn.addEventListener('click', function () {
@@ -1700,6 +1678,33 @@
     if (!list) return;
     var favs = getDuaFavs();
     var query = norm(state.duaQuery);
+    var featuredAyat = {
+      arabic: 'وَخَلَقْنَاكُمْ أَزْوَاجًا',
+      transcription: 'Ва халякнакум азваджа',
+      translation: 'И создали Мы вас парами.',
+      source: 'Коран, 78:8 · сура «Ан-Наба»'
+    };
+    var featured = '';
+    var ayatHaystack = norm([
+      featuredAyat.arabic,
+      featuredAyat.transcription,
+      featuredAyat.translation,
+      featuredAyat.source
+    ].join(' '));
+    if (!state.duaFavOnly && (!query || ayatHaystack.indexOf(query) !== -1)) {
+      featured =
+        '<div class="card ayat-card">' +
+          '<p class="eyebrow">Аят из Корана</p>' +
+          '<p class="ayat-arabic">' + esc(featuredAyat.arabic) + '</p>' +
+          '<p class="ayat-transcription">' + esc(featuredAyat.transcription) + '</p>' +
+          '<p class="ayat-translation">' + esc(featuredAyat.translation) + '</p>' +
+          '<p class="card-source">' + esc(featuredAyat.source) + '</p>' +
+          '<div class="card-actions">' +
+            '<button type="button" class="btn small gold" data-listen="ayat:78:8">' + ICONS.play + '<span>Слушать</span></button>' +
+            '<button type="button" class="btn small" data-dua-ayat-share="1">' + ICONS.story + '<span>Поделиться</span></button>' +
+          '</div>' +
+        '</div>';
+    }
     var html = '';
     for (var i = 0; i < state.duas.length; i++) {
       var dua = state.duas[i];
@@ -1720,12 +1725,18 @@
           '</div>' +
         '</div>';
     }
-    if (!html) {
+    if (!html && !featured) {
       html = '<div class="empty">' + (state.duaFavOnly ? 'В избранном пока пусто. Отметьте дуа сердечком.' : 'Ничего не найдено.') + '</div>';
     }
-    list.innerHTML = html;
+    list.innerHTML = featured + html;
     bindListenButtons(list);
     bindDuaToggles(list, renderDuaList);
+    var ayatShare = list.querySelector('[data-dua-ayat-share]');
+    if (ayatShare) {
+      ayatShare.addEventListener('click', function () {
+        shareStory('dua', featuredAyat);
+      });
+    }
     var shareButtons = list.querySelectorAll('[data-dua-share]');
     for (var s = 0; s < shareButtons.length; s++) {
       shareButtons[s].addEventListener('click', function (event) {
