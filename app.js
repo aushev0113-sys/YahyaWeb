@@ -398,10 +398,17 @@
           appendDay(all, cached);
           return null;
         }
+        if (navigator.onLine === false) {
+          appendDay(all, localTimings(city, day));
+          return null;
+        }
         return fetchAladhan(city, day).then(function (fetched) {
-          var timings = fetched || localTimings(city, day);
-          writeTimingCache(city, day, timings);
-          appendDay(all, timings);
+          if (fetched) {
+            writeTimingCache(city, day, fetched);
+            appendDay(all, fetched);
+          } else {
+            appendDay(all, localTimings(city, day));
+          }
         });
       });
     });
@@ -1957,6 +1964,14 @@
   function boot() {
     bindUI();
     render();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+    window.addEventListener('online', function () {
+      loadSchedule().then(function () {
+        render();
+      }).catch(function () {});
+    });
     loadContentData().then(function () {
       render();
     });
