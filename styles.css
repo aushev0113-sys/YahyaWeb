@@ -470,6 +470,19 @@ body {
   color: rgba(244, 241, 234, 0.6);
 }
 
+.compass-number {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  margin: -8px 0 0 -20px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(244, 241, 234, 0.62);
+  font-variant-numeric: tabular-nums;
+}
+
 .compass-arrow {
   position: absolute;
   inset: 0;

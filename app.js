@@ -1381,10 +1381,12 @@
     var dial = document.getElementById('compassDial');
     if (!dial) return;
     var html = '';
-    for (var deg = 0; deg < 360; deg += 10) {
-      var cardinal = deg % 90 === 0;
-      html += '<span class="compass-mark' + (cardinal ? ' cardinal' : '') +
-        '" style="transform: rotate(' + deg + 'deg) translateY(-134px)"></span>';
+    for (var deg = 0; deg < 360; deg += 30) {
+      if (deg % 90 === 0) {
+        html += '<span class="compass-mark cardinal" style="transform: rotate(' + deg + 'deg) translateY(-134px)"></span>';
+      } else {
+        html += '<span class="compass-number" style="transform: rotate(' + deg + 'deg) translateY(-122px) rotate(' + (-deg) + 'deg)">' + deg + '</span>';
+      }
     }
     var labels = ['С', 'В', 'Ю', 'З'];
     for (var i = 0; i < labels.length; i++) {
