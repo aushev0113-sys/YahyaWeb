@@ -248,6 +248,7 @@
     helpQuery: '',
     tasbih: storeGet('tasbih', { count: 0, target: 33 }),
     heading: null,
+    geo: null,
     ticker: 0,
     compassBound: false,
     mosquesShared: storeGet('mosquesShared', []),
@@ -1351,9 +1352,14 @@
           '<div class="compass-arrow" id="compassArrow">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 19 21l-7-4-7 4Z" fill="currentColor"/></svg>' +
           '</div>' +
-          '<div class="compass-center"></div>' +
+          '<div class="compass-hub"></div>' +
+          '<div class="compass-top-mark"></div>' +
         '</div>' +
-        '<div class="big-degree">' + Math.round(bearing) + '°</div>' +
+        '<div class="compass-readout">' +
+          '<span class="compass-heading-deg" id="compassHeadingDeg">' + Math.round(bearing) + '°</span>' +
+          '<span class="compass-heading-dir" id="compassHeadingDir">' + compassDirection(bearing) + '</span>' +
+        '</div>' +
+        '<div class="compass-geo" id="compassGeo">' + compassGeoHtml(city) + '</div>' +
         '<p class="muted" style="text-align:center;margin:0">Направление киблы для города ' + esc(city.name) +
         ' — ' + Math.round(bearing) + '° по часовой стрелке от севера. ' +
         'Держите телефон ровно и поворачивайтесь, пока стрелка не совпадёт с меткой сверху.</p>' +
@@ -1478,24 +1484,97 @@
     toast('Мечеть добавлена');
   }
 
+  var COMPASS_DIRECTIONS = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
+
+  function compassDirection(deg) {
+    var value = ((deg % 360) + 360) % 360;
+    return COMPASS_DIRECTIONS[Math.round(value / 45) % 8];
+  }
+
+  function formatDms(value, positive, negative) {
+    var abs = Math.abs(value);
+    var degrees = Math.floor(abs);
+    var minutesFull = (abs - degrees) * 60;
+    var minutes = Math.floor(minutesFull);
+    var seconds = Math.round((minutesFull - minutes) * 60);
+    if (seconds === 60) {
+      seconds = 0;
+      minutes += 1;
+    }
+    if (minutes === 60) {
+      minutes = 0;
+      degrees += 1;
+    }
+    return degrees + '°' + minutes + '′' + seconds + '″ ' + (value >= 0 ? positive : negative);
+  }
+
+  function compassGeoHtml(city) {
+    var lat = state.geo ? state.geo.lat : city.lat;
+    var lon = state.geo ? state.geo.lon : city.lon;
+    var html = '<div>' + formatDms(lat, 'с. ш.', 'ю. ш.') + ' ' + formatDms(lon, 'в. д.', 'з. д.') + '</div>';
+    if (state.geo && typeof state.geo.alt === 'number' && !isNaN(state.geo.alt)) {
+      html += '<div>Высота над уровнем моря ' + Math.round(state.geo.alt) + ' м</div>';
+    }
+    return html;
+  }
+
+  function updateCompassGeo() {
+    var geo = document.getElementById('compassGeo');
+    if (geo) geo.innerHTML = compassGeoHtml(currentCity());
+  }
+
+  function updateCompassReadout() {
+    var degEl = document.getElementById('compassHeadingDeg');
+    var dirEl = document.getElementById('compassHeadingDir');
+    if (!degEl) return;
+    var angle = state.heading === null ? qiblaBearing(currentCity()) : state.heading;
+    var rounded = Math.round(angle) % 360;
+    degEl.textContent = rounded + '°';
+    if (dirEl) dirEl.textContent = compassDirection(angle);
+  }
+
   function drawCompassDial() {
     var dial = document.getElementById('compassDial');
     if (!dial) return;
-    var html = '';
-    for (var deg = 0; deg < 360; deg += 30) {
-      if (deg % 90 === 0) {
-        html += '<span class="compass-mark cardinal" style="transform: rotate(' + deg + 'deg) translateY(-134px)"></span>';
-      } else {
-        html += '<span class="compass-number" style="transform: rotate(' + deg + 'deg) translateY(-122px) rotate(' + (-deg) + 'deg)">' + deg + '</span>';
-      }
+    var size = 320;
+    var c = size / 2;
+    var svg = '<svg class="compass-face" viewBox="0 0 ' + size + ' ' + size + '" aria-hidden="true">';
+    svg += '<g class="compass-ticks">';
+    for (var deg = 0; deg < 360; deg += 2) {
+      var major = deg % 10 === 0;
+      var big = deg % 30 === 0;
+      var len = big ? 15 : (major ? 9 : 5);
+      var outer = 134;
+      var rad = (deg - 90) * Math.PI / 180;
+      var x1 = c + Math.cos(rad) * outer;
+      var y1 = c + Math.sin(rad) * outer;
+      var x2 = c + Math.cos(rad) * (outer - len);
+      var y2 = c + Math.sin(rad) * (outer - len);
+      svg += '<line class="' + (big ? 'tick-big' : (major ? 'tick-major' : 'tick-minor')) + '" x1="' +
+        x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"></line>';
     }
-    var labels = ['С', 'В', 'Ю', 'З'];
-    for (var i = 0; i < labels.length; i++) {
-      var angle = i * 90;
-      html += '<span class="compass-degree" style="transform: rotate(' + angle + 'deg) translateY(-110px) rotate(' + (-angle) + 'deg)">' +
-        labels[i] + '</span>';
+    svg += '</g>';
+    svg += '<g class="compass-numbers">';
+    for (var n = 0; n < 360; n += 30) {
+      var nRad = (n - 90) * Math.PI / 180;
+      var nx = c + Math.cos(nRad) * 142;
+      var ny = c + Math.sin(nRad) * 142;
+      svg += '<text x="' + nx.toFixed(1) + '" y="' + ny.toFixed(1) + '" text-anchor="middle" dominant-baseline="central">' +
+        n + '</text>';
     }
-    dial.innerHTML = html;
+    svg += '</g>';
+    var cardinals = [{ t: 'С', a: 0 }, { t: 'В', a: 90 }, { t: 'Ю', a: 180 }, { t: 'З', a: 270 }];
+    for (var i = 0; i < cardinals.length; i++) {
+      var cRad = (cardinals[i].a - 90) * Math.PI / 180;
+      var cx = c + Math.cos(cRad) * 68;
+      var cy = c + Math.sin(cRad) * 68;
+      svg += '<text class="compass-cardinal' + (cardinals[i].t === 'С' ? ' north' : '') + '" x="' +
+        cx.toFixed(1) + '" y="' + cy.toFixed(1) + '" text-anchor="middle" dominant-baseline="central">' +
+        cardinals[i].t + '</text>';
+    }
+    svg += '<path class="compass-north-mark" d="M160 40 154 28h12Z"></path>';
+    svg += '</svg>';
+    dial.innerHTML = svg;
   }
 
   function enableCompass() {
@@ -1513,6 +1592,16 @@
       if (!state.compassBound) {
         window.addEventListener('deviceorientation', onOrientation, true);
         state.compassBound = true;
+      }
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function (position) {
+          state.geo = {
+            lat: position.coords.latitude,
+            lon: position.coords.longitude,
+            alt: position.coords.altitude
+          };
+          updateCompassGeo();
+        }, function () {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
       }
       var button = document.getElementById('compassBtn');
       if (button) {
@@ -1540,13 +1629,16 @@
     var dial = document.getElementById('compassDial');
     var arrow = document.getElementById('compassArrow');
     if (!dial || !arrow) return;
+    var qibla = qiblaBearing(currentCity());
+    updateCompassReadout();
     if (state.heading === null) {
-      arrow.style.transform = 'rotate(' + qiblaBearing(currentCity()) + 'deg)';
+      dial.style.transform = 'rotate(0deg)';
+      arrow.style.transform = 'rotate(' + qibla + 'deg)';
       return;
     }
     var heading = state.heading;
     dial.style.transform = 'rotate(' + (-heading) + 'deg)';
-    arrow.style.transform = 'rotate(' + (qiblaBearing(currentCity()) - heading) + 'deg)';
+    arrow.style.transform = 'rotate(' + (qibla - heading) + 'deg)';
   }
 
   function renderHadiths(root) {

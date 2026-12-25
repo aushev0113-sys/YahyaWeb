@@ -660,64 +660,65 @@ a.sponsor-detail-value {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
 }
 
 .compass {
   position: relative;
-  width: 280px;
-  height: 280px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, rgba(55, 163, 118, 0.18), var(--panel) 70%);
-  border: 1px solid var(--line);
+  width: 320px;
+  height: 320px;
   display: grid;
   place-items: center;
-  overflow: hidden;
+  flex: none;
 }
 
 .compass-dial {
   position: absolute;
   inset: 0;
-  transition: transform 0.15s linear;
+  transition: transform 0.18s linear;
 }
 
-.compass-mark {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 2px;
-  height: 14px;
-  margin-left: -1px;
-  background: rgba(244, 241, 234, 0.28);
-  transform-origin: 1px 0;
+.compass-face {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
 }
 
-.compass-mark.cardinal {
-  height: 22px;
-  width: 3px;
-  background: var(--gold);
+.compass-face line {
+  stroke-linecap: round;
 }
 
-.compass-degree {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  font-size: 12px;
+.compass-face .tick-minor {
+  stroke: rgba(244, 241, 234, 0.34);
+  stroke-width: 1;
+}
+
+.compass-face .tick-major {
+  stroke: rgba(244, 241, 234, 0.6);
+  stroke-width: 1.4;
+}
+
+.compass-face .tick-big {
+  stroke: var(--gold);
+  stroke-width: 1.8;
+}
+
+.compass-numbers text {
+  fill: rgba(244, 241, 234, 0.72);
+  font-size: 13px;
   font-weight: 600;
-  color: rgba(244, 241, 234, 0.6);
-}
-
-.compass-number {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 40px;
-  margin: -8px 0 0 -20px;
-  text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-  color: rgba(244, 241, 234, 0.62);
   font-variant-numeric: tabular-nums;
+}
+
+.compass-cardinal {
+  fill: var(--gold);
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.compass-north-mark {
+  fill: var(--gold);
 }
 
 .compass-arrow {
@@ -725,28 +726,93 @@ a.sponsor-detail-value {
   inset: 0;
   display: grid;
   place-items: center;
-  transition: transform 0.15s linear;
+  transition: transform 0.18s linear;
+  pointer-events: none;
 }
 
 .compass-arrow svg {
-  width: 64px;
-  height: 64px;
+  width: 38px;
+  height: 38px;
   color: var(--gold);
-  margin-top: -88px;
+  margin-top: -100px;
+  filter: drop-shadow(0 0 8px rgba(233, 195, 117, 0.45));
 }
 
-.compass-center {
-  width: 12px;
-  height: 12px;
+.compass-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
   border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 14px rgba(233, 195, 117, 0.6);
+  background: rgba(244, 241, 234, 0.05);
+  border: 1px solid rgba(244, 241, 234, 0.1);
+  pointer-events: none;
 }
 
-.big-degree {
-  font-size: 34px;
-  font-weight: 700;
+.compass-hub::before,
+.compass-hub::after {
+  content: "";
+  position: absolute;
+  background: rgba(244, 241, 234, 0.18);
+}
+
+.compass-hub::before {
+  left: 50%;
+  top: -26px;
+  bottom: -26px;
+  width: 1px;
+  transform: translateX(-0.5px);
+}
+
+.compass-hub::after {
+  top: 50%;
+  left: -26px;
+  right: -26px;
+  height: 1px;
+  transform: translateY(-0.5px);
+}
+
+.compass-top-mark {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 3px;
+  height: 12px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(233, 195, 117, 0.55);
+  pointer-events: none;
+}
+
+.compass-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.compass-heading-deg {
+  font-size: 52px;
+  font-weight: 600;
   color: var(--gold);
+  letter-spacing: -1px;
+}
+
+.compass-heading-dir {
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.compass-geo {
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
