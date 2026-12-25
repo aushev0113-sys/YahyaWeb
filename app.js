@@ -2276,11 +2276,11 @@
       '<div class="card">' +
         '<p class="eyebrow">Спонсоры</p>' +
         sponsorsHtml +
-        '<p class="hint" style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-          'Хотите стать спонсором? Напишите нам: ' +
+        '<p class="hint" style="margin-top:10px">Хотите стать спонсором? Напишите нам:</p>' +
+        '<div class="sponsor-links" style="margin-top:8px">' +
           '<a class="sponsor-icon-link" href="https://ig.me/m/yahya.namaz.app" target="_blank" rel="noopener" aria-label="Написать в Instagram">' + ICONS.instagram + '</a>' +
           '<a class="sponsor-icon-link" href="https://wa.me/79019198008" target="_blank" rel="noopener" aria-label="Написать в WhatsApp">' + ICONS.whatsapp + '</a>' +
-        '</p>' +
+        '</div>' +
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">О приложении</p>' +
