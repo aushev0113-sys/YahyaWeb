@@ -1,4 +1,4 @@
-var CACHE_NAME = 'yahya-web-v1';
+var CACHE_NAME = 'yahya-web-v2';
 var PRECACHE = [
   './',
   './index.html',
@@ -59,27 +59,16 @@ self.addEventListener('fetch', function (event) {
   }
 
   event.respondWith(
-    caches.match(request).then(function (cached) {
-      if (cached) {
-        fetch(request).then(function (response) {
-          if (response && response.ok) {
-            var copy = response.clone();
-            caches.open(CACHE_NAME).then(function (cache) {
-              cache.put(request, copy);
-            });
-          }
-        }).catch(function () {});
-        return cached;
+    fetch(request).then(function (response) {
+      if (response && response.ok) {
+        var copy = response.clone();
+        caches.open(CACHE_NAME).then(function (cache) {
+          cache.put(request, copy);
+        });
       }
-      return fetch(request).then(function (response) {
-        if (response && response.ok) {
-          var copy = response.clone();
-          caches.open(CACHE_NAME).then(function (cache) {
-            cache.put(request, copy);
-          });
-        }
-        return response;
-      });
+      return response;
+    }).catch(function () {
+      return caches.match(request);
     })
   );
 });
