@@ -839,6 +839,90 @@ a.sponsor-detail-value {
   font-variant-numeric: tabular-nums;
 }
 
+/* Azkar */
+.azkar-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.azkar-progress-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.azkar-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(244, 241, 234, 0.1);
+  overflow: hidden;
+}
+
+.azkar-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gold);
+  transition: width 0.25s ease;
+}
+
+.azkar-card.done {
+  border-color: rgba(233, 195, 117, 0.55);
+  box-shadow: 0 0 0 1px rgba(233, 195, 117, 0.16);
+}
+
+.azkar-counter-row {
+  margin-top: 12px;
+}
+
+.azkar-count-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(233, 195, 117, 0.35);
+  background: rgba(233, 195, 117, 0.1);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.azkar-count-btn:active {
+  background: rgba(233, 195, 117, 0.2);
+}
+
+.azkar-count-btn.done {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: #1d1608;
+}
+
+.azkar-count-value {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+
+.azkar-count-btn.done .azkar-count-value {
+  color: #1d1608;
+}
+
+.azkar-count-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.azkar-count-btn.done .azkar-count-hint {
+  color: rgba(29, 22, 8, 0.75);
+}
+
 /* Tasbih */
 .tasbih-wrap {
   display: flex;

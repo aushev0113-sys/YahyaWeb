@@ -223,6 +223,45 @@
     return result;
   }
 
+  function todayLocalKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function normalizeClock(value, fallbackHour) {
+    var hour = Number(value && value.hour);
+    var minute = Number(value && value.minute);
+    if (isNaN(hour) || hour < 0 || hour > 23) hour = fallbackHour;
+    if (isNaN(minute) || minute < 0 || minute > 59) minute = 0;
+    return { hour: Math.floor(hour), minute: Math.floor(minute) };
+  }
+
+  function parseClockValue(value) {
+    var parts = String(value || '').split(':');
+    if (parts.length !== 2) return null;
+    var hour = Number(parts[0]);
+    var minute = Number(parts[1]);
+    if (isNaN(hour) || isNaN(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return { hour: hour, minute: minute };
+  }
+
+  function normalizeAzkarProgress(value) {
+    var result = { date: todayLocalKey(), morning: {}, evening: {} };
+    if (!value || typeof value !== 'object') return result;
+    if (value.date !== result.date) return result;
+    var periods = ['morning', 'evening'];
+    for (var p = 0; p < periods.length; p++) {
+      var src = value[periods[p]];
+      if (!src || typeof src !== 'object') continue;
+      for (var key in src) {
+        if (!Object.prototype.hasOwnProperty.call(src, key)) continue;
+        var num = Number(src[key]);
+        if (num > 0) result[periods[p]][key] = Math.floor(num);
+      }
+    }
+    return result;
+  }
+
   var state = {
     cityId: storeGet('city', 'nazran'),
     method: storeGet('method', 1),
@@ -247,6 +286,12 @@
     favMode: 'hadiths',
     helpQuery: '',
     tasbih: storeGet('tasbih', { count: 0, target: 33 }),
+    azkars: [],
+    azkarProgress: normalizeAzkarProgress(storeGet('azkarProgress', null)),
+    azkarPeriod: 'morning',
+    azkarNotif: storeGet('azkarNotif', false),
+    azkarMorning: normalizeClock(storeGet('azkarMorning', null), 7),
+    azkarEvening: normalizeClock(storeGet('azkarEvening', null), 18),
     heading: null,
     geo: null,
     ticker: 0,
@@ -1096,6 +1141,7 @@
     if (state.tab === 'settings') renderSettings(view);
     else if (state.tab === 'favorites') renderFavorites(view);
     else if (state.tab === 'help') renderHelp(view);
+    else if (state.tab === 'azkar') renderAzkar(view);
     else if (state.tab === 'prayer') renderPrayer(view);
     else if (state.tab === 'qibla') renderQibla(view);
     else if (state.tab === 'hadiths') renderHadiths(view);
@@ -2153,6 +2199,228 @@
     }
   }
 
+  // MARK: - Azkar screen
+
+  function azkarForPeriod(period) {
+    var list = [];
+    for (var i = 0; i < state.azkars.length; i++) {
+      var item = state.azkars[i];
+      if (item.period === 'both' || item.period === period) list.push(item);
+    }
+    return list;
+  }
+
+  function findAzkar(id) {
+    for (var i = 0; i < state.azkars.length; i++) {
+      if (state.azkars[i].id === id) return state.azkars[i];
+    }
+    return null;
+  }
+
+  function azkarCount(period, id) {
+    var bucket = state.azkarProgress[period];
+    return bucket && typeof bucket[id] === 'number' ? bucket[id] : 0;
+  }
+
+  function ensureTodayAzkarProgress() {
+    if (!state.azkarProgress || state.azkarProgress.date !== todayLocalKey()) {
+      state.azkarProgress = normalizeAzkarProgress(null);
+    }
+    if (!state.azkarProgress.morning) state.azkarProgress.morning = {};
+    if (!state.azkarProgress.evening) state.azkarProgress.evening = {};
+  }
+
+  function setAzkarCount(period, id, value) {
+    ensureTodayAzkarProgress();
+    if (value > 0) state.azkarProgress[period][id] = value;
+    else delete state.azkarProgress[period][id];
+    storeSet('azkarProgress', state.azkarProgress);
+  }
+
+  function setAzkarPeriodCounts(period, counts) {
+    ensureTodayAzkarProgress();
+    state.azkarProgress[period] = counts || {};
+    storeSet('azkarProgress', state.azkarProgress);
+  }
+
+  function azkarProgressStats(period) {
+    var items = azkarForPeriod(period);
+    var done = 0;
+    for (var i = 0; i < items.length; i++) {
+      if (azkarCount(period, items[i].id) >= items[i].count) done += 1;
+    }
+    return { done: done, total: items.length };
+  }
+
+  function updateAzkarProgress(period) {
+    var stats = azkarProgressStats(period);
+    var text = document.getElementById('azkarProgressText');
+    var fill = document.getElementById('azkarProgressFill');
+    if (text) text.textContent = 'Выполнено ' + stats.done + ' из ' + stats.total;
+    if (fill) fill.style.width = (stats.total ? Math.round(stats.done * 100 / stats.total) : 0) + '%';
+  }
+
+  function updateAzkarCard(id, period, item) {
+    var button = document.querySelector('[data-azkar-count="' + id + '"]');
+    if (!button) return;
+    var count = azkarCount(period, id);
+    var done = count >= item.count;
+    var valueEl = button.querySelector('.azkar-count-value');
+    var hintEl = button.querySelector('.azkar-count-hint');
+    if (valueEl) valueEl.textContent = count + ' / ' + item.count;
+    if (hintEl) hintEl.textContent = done ? 'Готово ✓' : 'Нажимайте, чтобы считать';
+    button.classList.toggle('done', done);
+    var card = document.querySelector('[data-azkar-card="' + id + '"]');
+    if (card) card.classList.toggle('done', done);
+  }
+
+  function renderAzkarList() {
+    var list = document.getElementById('azkarList');
+    if (!list) return;
+    var period = state.azkarPeriod === 'evening' ? 'evening' : 'morning';
+    var items = azkarForPeriod(period);
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">Азкары загружаются… Если долго не появляются — проверьте интернет.</div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var count = azkarCount(period, item.id);
+      var done = count >= item.count;
+      html +=
+        '<div class="card azkar-card' + (done ? ' done' : '') + '" data-azkar-card="' + esc(item.id) + '">' +
+          '<p class="eyebrow">' + esc(item.title) + '</p>' +
+          '<p class="arabic">' + esc(item.arabic) + '</p>' +
+          '<p class="transcription">' + esc(item.transcription) + '</p>' +
+          '<p class="card-text">' + esc(item.translation) + '</p>' +
+          (item.source ? '<p class="card-source">' + esc(item.source) + '</p>' : '') +
+          '<div class="azkar-counter-row">' +
+            '<button type="button" class="azkar-count-btn' + (done ? ' done' : '') + '" data-azkar-count="' + esc(item.id) + '">' +
+              '<span class="azkar-count-value">' + count + ' / ' + item.count + '</span>' +
+              '<span class="azkar-count-hint">' + (done ? 'Готово ✓' : 'Нажимайте, чтобы считать') + '</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>';
+    }
+    list.innerHTML = html;
+    var buttons = list.querySelectorAll('[data-azkar-count]');
+    for (var b = 0; b < buttons.length; b++) {
+      buttons[b].addEventListener('click', function (event) {
+        var id = event.currentTarget.getAttribute('data-azkar-count');
+        var item = findAzkar(id);
+        if (!item) return;
+        var current = azkarCount(period, id);
+        if (current >= item.count) return;
+        setAzkarCount(period, id, current + 1);
+        updateAzkarCard(id, period, item);
+        updateAzkarProgress(period);
+      });
+    }
+  }
+
+  function renderAzkar(root) {
+    ensureTodayAzkarProgress();
+    var period = state.azkarPeriod === 'evening' ? 'evening' : 'morning';
+    var stats = azkarProgressStats(period);
+    var percent = stats.total ? Math.round(stats.done * 100 / stats.total) : 0;
+    var notifOn = state.notifications && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" id="azkarBackBtn" aria-label="Назад">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>' +
+        '<h1>Азкары</h1>' +
+      '</div>' +
+      '<div class="segmented" style="align-self:center">' +
+        '<button type="button" data-azkar-period="morning" class="' + (period === 'morning' ? 'active' : '') + '">Утро</button>' +
+        '<button type="button" data-azkar-period="evening" class="' + (period === 'evening' ? 'active' : '') + '">Вечер</button>' +
+      '</div>' +
+      '<div class="card azkar-progress-card">' +
+        '<p class="eyebrow">' + (period === 'morning' ? 'Утренние азкары' : 'Вечерние азкары') + '</p>' +
+        '<p class="azkar-progress-text" id="azkarProgressText">Выполнено ' + stats.done + ' из ' + stats.total + '</p>' +
+        '<div class="azkar-progress-track"><div class="azkar-progress-fill" id="azkarProgressFill" style="width:' + percent + '%"></div></div>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small" id="azkarResetBtn">Сбросить прогресс</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="azkarList" class="list"></div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Напоминание</p>' +
+        '<div class="settings-row">' +
+          '<span>Напоминать об азкарах</span>' +
+          '<button type="button" class="switch' + (state.azkarNotif ? ' on' : '') + '" id="azkarNotifToggle" aria-label="Напоминать об азкарах"></button>' +
+        '</div>' +
+        '<div class="settings-row" style="margin-top:8px">' +
+          '<span>Утром</span>' +
+          '<input type="time" class="time-input" id="azkarMorningTime" value="' + pad2(state.azkarMorning.hour) + ':' + pad2(state.azkarMorning.minute) + '" aria-label="Время утренних азкаров">' +
+        '</div>' +
+        '<div class="settings-row" style="margin-top:8px">' +
+          '<span>Вечером</span>' +
+          '<input type="time" class="time-input" id="azkarEveningTime" value="' + pad2(state.azkarEvening.hour) + ':' + pad2(state.azkarEvening.minute) + '" aria-label="Время вечерних азкаров">' +
+        '</div>' +
+        '<p class="hint" style="margin-top:8px">' +
+          (notifOn
+            ? 'Напоминания приходят, пока сайт открыт или добавлен на экран «Домой».'
+            : 'Чтобы напоминания приходили, включите уведомления в настройках.') +
+        '</p>' +
+      '</div>';
+
+    var back = document.getElementById('azkarBackBtn');
+    if (back) {
+      back.addEventListener('click', function () {
+        state.tab = state.prevTab || 'settings';
+        render();
+      });
+    }
+    var periodButtons = root.querySelectorAll('[data-azkar-period]');
+    for (var i = 0; i < periodButtons.length; i++) {
+      periodButtons[i].addEventListener('click', function (event) {
+        var value = event.currentTarget.getAttribute('data-azkar-period') === 'evening' ? 'evening' : 'morning';
+        if (value === state.azkarPeriod) return;
+        state.azkarPeriod = value;
+        render();
+      });
+    }
+    var resetBtn = document.getElementById('azkarResetBtn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        setAzkarPeriodCounts(period, {});
+        render();
+      });
+    }
+    var notifToggle = document.getElementById('azkarNotifToggle');
+    if (notifToggle) {
+      notifToggle.addEventListener('click', function () {
+        state.azkarNotif = !state.azkarNotif;
+        storeSet('azkarNotif', state.azkarNotif);
+        scheduleNotifications();
+        render();
+      });
+    }
+    var morningTime = document.getElementById('azkarMorningTime');
+    if (morningTime) {
+      morningTime.addEventListener('change', function (event) {
+        var parsed = parseClockValue(event.target.value);
+        if (!parsed) return;
+        state.azkarMorning = parsed;
+        storeSet('azkarMorning', parsed);
+        scheduleNotifications();
+      });
+    }
+    var eveningTime = document.getElementById('azkarEveningTime');
+    if (eveningTime) {
+      eveningTime.addEventListener('change', function (event) {
+        var parsed = parseClockValue(event.target.value);
+        if (!parsed) return;
+        state.azkarEvening = parsed;
+        storeSet('azkarEvening', parsed);
+        scheduleNotifications();
+      });
+    }
+    renderAzkarList();
+  }
+
   // MARK: - Help screen
 
   var HELP_SECTIONS = [
@@ -2186,6 +2454,11 @@
       title: 'Тасбих',
       description: 'Счётчик зикра с целью 33, 99 и режимом «После намаза · 33 / 33 / 34».',
       tab: 'tasbih'
+    },
+    {
+      title: 'Азкары',
+      description: 'Утренние и вечерние азкары с арабским текстом, транскрипцией, переводом, счётчиком и напоминанием.',
+      tab: 'azkar'
     },
     {
       title: 'Избранное',
@@ -2318,6 +2591,7 @@
       'Дуа из Корана и сунны с транскрипцией',
       'Аят 78:8 и прослушивание дуа и аятов',
       'Тасбих со счётчиком',
+      'Азкары утра и вечера со счётчиком',
       'Кибла: компас и мечети рядом',
       'Сторис для Инстаграма',
       'Выбор города и метода расчёта',
@@ -2325,6 +2599,7 @@
       'Спонсоры и помощь Безликим'
     ];
     var aboutChanges = [
+      'Азкары утра и вечера со счётчиком и напоминанием',
       'Фирменные цвета иконок Instagram и WhatsApp',
       'Аят 78:8 в разделе «Дуа» с озвучкой',
       'Транскрипция дуа по нажатию',
@@ -2362,6 +2637,9 @@
           '</button>' +
           '<button type="button" class="settings-row" id="settingsHelp">' +
             '<span>Помощь</span><span class="value">›</span>' +
+          '</button>' +
+          '<button type="button" class="settings-row" id="settingsAzkar">' +
+            '<span>Азкары утра и вечера</span><span class="value">›</span>' +
           '</button>' +
         '</div>' +
       '</div>' +
@@ -2463,6 +2741,14 @@
       helpRow.addEventListener('click', function () {
         state.prevTab = 'settings';
         state.tab = 'help';
+        render();
+      });
+    }
+    var azkarRow = document.getElementById('settingsAzkar');
+    if (azkarRow) {
+      azkarRow.addEventListener('click', function () {
+        state.prevTab = 'settings';
+        state.tab = 'azkar';
         render();
       });
     }
@@ -2767,6 +3053,55 @@
     }
 
     scheduleHadithNotifications(now);
+    scheduleAzkarNotifications(now);
+  }
+
+  function scheduleAzkarNotifications(now) {
+    if (!state.azkarNotif) return;
+    var slots = [
+      {
+        hour: state.azkarMorning.hour,
+        minute: state.azkarMorning.minute,
+        title: 'Азкары утра',
+        body: 'Пора читать утренние азкары — с транскрипцией и счётчиком.'
+      },
+      {
+        hour: state.azkarEvening.hour,
+        minute: state.azkarEvening.minute,
+        title: 'Азкары вечера',
+        body: 'Пора читать вечерние азкары — с транскрипцией и счётчиком.'
+      }
+    ];
+    var base = new Date(now);
+    for (var dayOffset = 0; dayOffset < 2; dayOffset++) {
+      for (var s = 0; s < slots.length; s++) {
+        var slot = slots[s];
+        var when = new Date(
+          base.getFullYear(),
+          base.getMonth(),
+          base.getDate() + dayOffset,
+          slot.hour,
+          slot.minute,
+          0,
+          0
+        );
+        if (when.getTime() <= now) continue;
+        var delay = when.getTime() - now;
+        if (delay > 2140000000) continue;
+        (function (title, body, wait) {
+          var timer = setTimeout(function () {
+            try {
+              new Notification(title, {
+                body: body,
+                icon: 'assets/logo.png'
+              });
+            } catch (e) {}
+            scheduleNotifications();
+          }, wait);
+          notificationTimers.push(timer);
+        })(slot.title, slot.body, delay);
+      }
+    }
   }
 
   function scheduleHadithNotifications(now) {
@@ -3135,7 +3470,8 @@
       fetchJson('data/hadiths.json', FALLBACK_HADITHS),
       fetchJson('data/hadith_extras.json', []),
       fetchJson('data/duas.json', []),
-      fetchJson('data/sponsors.json', FALLBACK_SPONSORS)
+      fetchJson('data/sponsors.json', FALLBACK_SPONSORS),
+      fetchJson('data/azkar.json', [])
     ]).then(function (results) {
       var hadiths = results[0];
       state.hadiths = Array.isArray(hadiths)
@@ -3159,6 +3495,21 @@
           return item && typeof item.name === 'string' && item.name && Array.isArray(item.links);
         });
       }
+      var azkars = results[4];
+      state.azkars = Array.isArray(azkars) ? azkars.filter(function (item) {
+        return item && typeof item.id === 'string' && item.id && item.arabic && item.transcription && Number(item.count) > 0;
+      }).map(function (item) {
+        return {
+          id: item.id,
+          period: item.period === 'morning' || item.period === 'evening' ? item.period : 'both',
+          title: item.title || 'Зикр',
+          arabic: item.arabic,
+          transcription: item.transcription,
+          translation: item.translation || '',
+          count: Math.max(1, Math.floor(Number(item.count) || 1)),
+          source: item.source || ''
+        };
+      }) : [];
     });
   }
 
