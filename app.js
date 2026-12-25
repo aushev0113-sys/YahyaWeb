@@ -1119,6 +1119,13 @@
     var total = next.date - (prev ? prev.date : now);
     var elapsed = prev ? now - prev.date : 0;
     var frac = total > 0 ? Math.max(0, Math.min(1, elapsed / total)) : 0;
+    var iftarInfo = iftarSuhurState(now, city);
+    var iftarTimer = iftarInfo.iftar
+      ? (iftarInfo.iftar.date > now ? formatDelta(iftarInfo.iftar.date - now) : 'Время наступило')
+      : '—';
+    var iftarSub = iftarInfo.iftar ? cityClock(city, iftarInfo.iftar.date) + ' · ' + city.name : '';
+    var suhurTimer = iftarInfo.suhur ? formatDelta(iftarInfo.suhur.date - now) : 'Время наступило';
+    var suhurSub = iftarInfo.suhur ? cityClock(city, iftarInfo.suhur.date) + ' · ' + city.name : '';
     root.innerHTML =
       '<div class="card prayer-hero">' +
         '<div class="ring-wrap">' +
@@ -1131,6 +1138,21 @@
             '<span class="countdown" id="countdown">' + formatDelta(next.date - now) + '</span>' +
             '<span class="next-name">до ' + esc(next.name) + '</span>' +
             '<span class="next-time">' + cityClock(city, next.date) + ' · ' + esc(city.name) + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Ифтар и сухур</p>' +
+        '<div class="iftar-grid">' +
+          '<div class="iftar-item">' +
+            '<span class="iftar-label">Ифтар · Магриб</span>' +
+            '<span class="iftar-timer" id="iftarTimer">' + esc(iftarTimer) + '</span>' +
+            '<span class="iftar-sub" id="iftarSub">' + esc(iftarSub) + '</span>' +
+          '</div>' +
+          '<div class="iftar-item">' +
+            '<span class="iftar-label">Сухур · Фаджр</span>' +
+            '<span class="iftar-timer" id="suhurTimer">' + esc(suhurTimer) + '</span>' +
+            '<span class="iftar-sub" id="suhurSub">' + esc(suhurSub) + '</span>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -1214,6 +1236,54 @@
       var elapsed = prev ? now - prev.date : 0;
       var frac = total > 0 ? Math.max(0, Math.min(1, elapsed / total)) : 0;
       ring.style.strokeDashoffset = String(RING_LENGTH * (1 - frac));
+    }
+    updateIftarSuhur();
+  }
+
+  function iftarSuhurState(now, city) {
+    var todayKey = cityDayKey(city, new Date(now));
+    var iftar = null;
+    var suhur = null;
+    for (var i = 0; i < state.schedule.length; i++) {
+      var prayer = state.schedule[i];
+      if (prayer.key === 'Maghrib' && !iftar && cityDayKey(city, new Date(prayer.date)) === todayKey) {
+        iftar = prayer;
+      }
+      if (prayer.key === 'Fajr' && !suhur && prayer.date > now) {
+        suhur = prayer;
+      }
+      if (iftar && suhur) break;
+    }
+    return { iftar: iftar, suhur: suhur };
+  }
+
+  function updateIftarSuhur() {
+    if (state.tab !== 'prayer') return;
+    var iftarEl = document.getElementById('iftarTimer');
+    var suhurEl = document.getElementById('suhurTimer');
+    if (!iftarEl && !suhurEl) return;
+    var now = Date.now();
+    var city = currentCity();
+    var info = iftarSuhurState(now, city);
+    if (iftarEl) {
+      if (info.iftar) {
+        iftarEl.textContent = info.iftar.date > now
+          ? formatDelta(info.iftar.date - now)
+          : 'Время наступило';
+        var iftarSub = document.getElementById('iftarSub');
+        if (iftarSub) iftarSub.textContent = cityClock(city, info.iftar.date) + ' · ' + city.name;
+      } else {
+        iftarEl.textContent = '—';
+      }
+    }
+    if (suhurEl) {
+      if (info.suhur) {
+        suhurEl.textContent = formatDelta(info.suhur.date - now);
+        var suhurSub = document.getElementById('suhurSub');
+        if (suhurSub) suhurSub.textContent = cityClock(city, info.suhur.date) + ' · ' + city.name;
+      } else {
+        suhurEl.textContent = 'Время наступило';
+      }
     }
   }
 

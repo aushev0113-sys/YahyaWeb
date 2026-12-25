@@ -239,6 +239,45 @@ body {
   gap: 2px;
 }
 
+.iftar-grid {
+  display: flex;
+  gap: 10px;
+}
+
+.iftar-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(233, 195, 117, 0.14);
+  text-align: center;
+}
+
+.iftar-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.2px;
+}
+
+.iftar-timer {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.iftar-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
 .time-row {
   display: flex;
   align-items: center;
