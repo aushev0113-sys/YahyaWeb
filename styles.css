@@ -403,10 +403,16 @@ body {
 }
 
 .transcription {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 600;
   font-style: italic;
-  color: rgba(233, 195, 117, 0.88);
+  line-height: 1.5;
+  color: #f6dfae;
+  background: rgba(233, 195, 117, 0.12);
+  border-left: 3px solid var(--gold);
+  padding: 8px 12px;
+  border-radius: 10px;
 }
 
 .card-source {
