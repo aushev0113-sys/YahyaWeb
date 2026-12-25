@@ -2192,10 +2192,16 @@
           var linkTitle = sponsorLink.title || 'Ссылка';
           var linkLower = linkTitle.toLowerCase();
           var linkIcon = null;
-          if (linkLower.indexOf('instagram') !== -1) linkIcon = ICONS.instagram;
-          else if (linkLower.indexOf('whatsapp') !== -1) linkIcon = ICONS.whatsapp;
+          var linkClass = '';
+          if (linkLower.indexOf('instagram') !== -1) {
+            linkIcon = ICONS.instagram;
+            linkClass = ' sponsor-instagram';
+          } else if (linkLower.indexOf('whatsapp') !== -1) {
+            linkIcon = ICONS.whatsapp;
+            linkClass = ' sponsor-whatsapp';
+          }
           if (linkIcon) {
-            sponsorLinks += '<a class="sponsor-icon-link" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener" aria-label="' +
+            sponsorLinks += '<a class="sponsor-icon-link' + linkClass + '" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener" aria-label="' +
               esc(linkTitle) + '">' + linkIcon + '</a>';
           } else {
             sponsorLinks += '<a class="btn small" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener">' +
@@ -2278,8 +2284,8 @@
         sponsorsHtml +
         '<p class="hint" style="margin-top:10px">Хотите стать спонсором? Напишите нам:</p>' +
         '<div class="sponsor-links" style="margin-top:8px">' +
-          '<a class="sponsor-icon-link" href="https://ig.me/m/yahya.namaz.app" target="_blank" rel="noopener" aria-label="Написать в Instagram">' + ICONS.instagram + '</a>' +
-          '<a class="sponsor-icon-link" href="https://wa.me/79019198008" target="_blank" rel="noopener" aria-label="Написать в WhatsApp">' + ICONS.whatsapp + '</a>' +
+          '<a class="sponsor-icon-link sponsor-instagram" href="https://ig.me/m/yahya.namaz.app" target="_blank" rel="noopener" aria-label="Написать в Instagram">' + ICONS.instagram + '</a>' +
+          '<a class="sponsor-icon-link sponsor-whatsapp" href="https://wa.me/79019198008" target="_blank" rel="noopener" aria-label="Написать в WhatsApp">' + ICONS.whatsapp + '</a>' +
         '</div>' +
       '</div>' +
       '<div class="card">' +
