@@ -73,6 +73,25 @@ body {
   gap: 12px;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.view-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.view-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
 .brand-logo {
   width: 44px;
   height: 44px;

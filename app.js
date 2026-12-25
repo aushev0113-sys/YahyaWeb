@@ -226,6 +226,8 @@
     hadithFavOnly: false,
     duaQuery: '',
     duaFavOnly: false,
+    favQuery: '',
+    favMode: 'hadiths',
     tasbih: storeGet('tasbih', { count: 0, target: 33 }),
     heading: null,
     ticker: 0,
@@ -1059,9 +1061,12 @@
     }
     var settingsButton = document.getElementById('settingsButton');
     if (settingsButton) settingsButton.classList.toggle('active', state.tab === 'settings');
+    var favoritesButton = document.getElementById('favoritesButton');
+    if (favoritesButton) favoritesButton.classList.toggle('active', state.tab === 'favorites');
     var view = document.getElementById('view');
     if (!view) return;
     if (state.tab === 'settings') renderSettings(view);
+    else if (state.tab === 'favorites') renderFavorites(view);
     else if (state.tab === 'prayer') renderPrayer(view);
     else if (state.tab === 'qibla') renderQibla(view);
     else if (state.tab === 'hadiths') renderHadiths(view);
@@ -1727,6 +1732,156 @@
     }
   }
 
+  // MARK: - Favorites screen
+
+  function renderFavorites(root) {
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" id="favBackBtn" aria-label="Назад">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>' +
+        '<h1>Избранное</h1>' +
+      '</div>' +
+      '<input id="favSearch" class="search-input" type="search" placeholder="Поиск по избранному" value="' + esc(state.favQuery) + '" autocomplete="off">' +
+      '<div class="segmented" style="align-self:center">' +
+        '<button type="button" data-fav-mode="hadiths" class="' + (state.favMode === 'hadiths' ? 'active' : '') + '">Хадисы</button>' +
+        '<button type="button" data-fav-mode="duas" class="' + (state.favMode === 'duas' ? 'active' : '') + '">Дуа</button>' +
+      '</div>' +
+      '<div id="favList" class="list"></div>';
+
+    var back = document.getElementById('favBackBtn');
+    if (back) {
+      back.addEventListener('click', function () {
+        state.tab = state.prevTab || 'prayer';
+        render();
+      });
+    }
+    var search = document.getElementById('favSearch');
+    if (search) {
+      search.addEventListener('input', function (event) {
+        state.favQuery = event.target.value;
+        renderFavoritesList();
+      });
+    }
+    var modes = root.querySelectorAll('[data-fav-mode]');
+    for (var i = 0; i < modes.length; i++) {
+      modes[i].addEventListener('click', function (event) {
+        var mode = event.currentTarget.getAttribute('data-fav-mode');
+        if (mode === state.favMode) return;
+        state.favMode = mode === 'duas' ? 'duas' : 'hadiths';
+        render();
+      });
+    }
+    renderFavoritesList();
+  }
+
+  function renderFavoritesList() {
+    var list = document.getElementById('favList');
+    if (!list) return;
+    var query = norm(state.favQuery);
+    var html = '';
+    if (state.favMode === 'duas') {
+      var favIds = getDuaFavs();
+      for (var f = 0; f < favIds.length; f++) {
+        var dua = findDua(favIds[f]);
+        if (!dua) continue;
+        var haystack = norm([dua.translation, dua.transcription, dua.source].join(' '));
+        if (query && haystack.indexOf(query) === -1) continue;
+        html +=
+          '<div class="card">' +
+            '<p class="arabic">' + esc(dua.arabic || '') + '</p>' +
+            (dua.transcription ? '<p class="transcription">' + esc(dua.transcription) + '</p>' : '') +
+            '<p class="card-text">' + esc(dua.translation || '') + '</p>' +
+            (dua.source ? '<p class="card-source">' + esc(dua.source) + '</p>' : '') +
+            '<div class="card-actions">' +
+              listenButton('dua:' + dua.id) +
+              '<button type="button" class="btn small" data-fav-dua-share="' + esc(dua.id) + '">' + ICONS.story + '<span>Поделиться</span></button>' +
+              '<button type="button" class="icon-btn favorite-btn active" data-fav-dua-remove="' + esc(dua.id) + '" aria-label="Убрать из избранного">' + ICONS.heartFill + '</button>' +
+            '</div>' +
+          '</div>';
+      }
+      if (!html) {
+        html = '<div class="empty">' + (query
+          ? 'Ничего не найдено.'
+          : 'Здесь появятся дуа, отмеченные сердечком. Отмечайте их на экране «Дуа».') + '</div>';
+      }
+    } else {
+      var favs = getHadithFavs();
+      for (var i = 0; i < favs.length; i++) {
+        var text = favs[i];
+        var index = state.hadiths.indexOf(text);
+        if (index === -1) continue;
+        if (query && norm(text).indexOf(query) === -1) continue;
+        var extra = state.extras[index];
+        var extraHtml = '';
+        if (extra) {
+          extraHtml = '<p class="arabic">' + esc(extra.arabic) + '</p>' +
+            '<p class="transcription">' + esc(extra.transcription) + '</p>' +
+            '<p class="eyebrow" style="margin-top:0">' + esc(extra.note) + '</p>';
+        }
+        html +=
+          '<div class="card">' +
+            extraHtml +
+            '<p class="card-text">' + esc(text) + '</p>' +
+            '<p class="card-source">' + esc(hadithSource(text)) + '</p>' +
+            '<div class="card-actions">' +
+              listenButton('hadith:' + index) +
+              '<button type="button" class="btn small" data-fav-share="' + index + '">' + ICONS.story + '<span>Поделиться</span></button>' +
+              '<button type="button" class="icon-btn favorite-btn active" data-fav-remove="' + index + '" aria-label="Убрать из избранного">' + ICONS.heartFill + '</button>' +
+            '</div>' +
+          '</div>';
+      }
+      if (!html) {
+        html = '<div class="empty">' + (query
+          ? 'Ничего не найдено.'
+          : 'Здесь появятся хадисы, отмеченные сердечком. Отмечайте их на экране «Хадисы».') + '</div>';
+      }
+    }
+    list.innerHTML = html;
+    bindListenButtons(list);
+
+    var hadithShares = list.querySelectorAll('[data-fav-share]');
+    for (var s = 0; s < hadithShares.length; s++) {
+      hadithShares[s].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-fav-share'));
+        var value = state.hadiths[index];
+        if (!value) return;
+        shareStory('hadith', { text: value, index: index });
+      });
+    }
+    var hadithRemoves = list.querySelectorAll('[data-fav-remove]');
+    for (var r = 0; r < hadithRemoves.length; r++) {
+      hadithRemoves[r].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-fav-remove'));
+        var value = state.hadiths[index];
+        if (!value) return;
+        toggleHadithFav(value);
+        renderFavoritesList();
+      });
+    }
+    var duaShares = list.querySelectorAll('[data-fav-dua-share]');
+    for (var ds = 0; ds < duaShares.length; ds++) {
+      duaShares[ds].addEventListener('click', function (event) {
+        var dua = findDua(event.currentTarget.getAttribute('data-fav-dua-share'));
+        if (!dua) return;
+        shareStory('dua', dua);
+      });
+    }
+    var duaRemoves = list.querySelectorAll('[data-fav-dua-remove]');
+    for (var dr = 0; dr < duaRemoves.length; dr++) {
+      duaRemoves[dr].addEventListener('click', function (event) {
+        var id = event.currentTarget.getAttribute('data-fav-dua-remove');
+        var favs = getDuaFavs();
+        var index = favs.indexOf(id);
+        if (index !== -1) {
+          favs.splice(index, 1);
+          storeSet('duaFavs', favs);
+        }
+        renderFavoritesList();
+      });
+    }
+  }
+
   // MARK: - Settings
 
   function renderSettings(root) {
@@ -1762,6 +1917,9 @@
         '<div class="settings-group">' +
           '<button type="button" class="settings-row" id="settingsCity">' +
             '<span>Город для намаза</span><span class="value">' + esc(city.name) + ' ›</span>' +
+          '</button>' +
+          '<button type="button" class="settings-row" id="settingsFavorites">' +
+            '<span>Избранное</span><span class="value">›</span>' +
           '</button>' +
         '</div>' +
       '</div>' +
@@ -1813,6 +1971,14 @@
     }
     var cityRow = document.getElementById('settingsCity');
     if (cityRow) cityRow.addEventListener('click', openCitySheet);
+    var favRow = document.getElementById('settingsFavorites');
+    if (favRow) {
+      favRow.addEventListener('click', function () {
+        state.prevTab = 'settings';
+        state.tab = 'favorites';
+        render();
+      });
+    }
     var methodButtons = root.querySelectorAll('[data-method]');
     for (var m = 0; m < methodButtons.length; m++) {
       methodButtons[m].addEventListener('click', function (event) {
@@ -2202,6 +2368,18 @@
         } else {
           state.prevTab = state.tab;
           state.tab = 'settings';
+        }
+        render();
+      });
+    }
+    var favoritesButton = document.getElementById('favoritesButton');
+    if (favoritesButton) {
+      favoritesButton.addEventListener('click', function () {
+        if (state.tab === 'favorites') {
+          state.tab = state.prevTab || 'prayer';
+        } else {
+          state.prevTab = state.tab;
+          state.tab = 'favorites';
         }
         render();
       });
