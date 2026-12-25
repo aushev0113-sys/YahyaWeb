@@ -133,26 +133,27 @@ body {
 }
 
 .sponsor-icon-link.sponsor-instagram {
-  background: linear-gradient(135deg, #fc7338 0%, #c72b8f 55%, #7326b8 100%);
+  background: linear-gradient(45deg, #feda75 0%, #fa7e1e 28%, #d62976 62%, #962fbf 100%);
   border-color: transparent;
-  border-radius: 10px;
+  border-radius: 11px;
   color: #fff;
 }
 
 .sponsor-icon-link.sponsor-instagram svg {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
 }
 
 .sponsor-icon-link.sponsor-whatsapp {
-  background: #25d366;
+  background: linear-gradient(180deg, #5bea75 0%, #25d366 55%, #1ca851 100%);
   border-color: transparent;
+  border-radius: 11px;
   color: #fff;
 }
 
 .sponsor-icon-link.sponsor-whatsapp svg {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
 }
 
 .sponsor-icon-link.sponsor-instagram:active,
