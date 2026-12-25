@@ -213,6 +213,7 @@
     cityId: storeGet('city', 'nazran'),
     method: storeGet('method', 1),
     notifications: storeGet('notifications', false),
+    adhanEnabled: storeGet('adhan', true),
     hadithSlots: normalizeHadithSlots(storeGet('hadithSlots', null)),
     hadithNotifFavOnly: storeGet('hadithNotifFavOnly', false),
     tab: 'prayer',
@@ -445,6 +446,7 @@
       all.sort(function (a, b) { return a.date - b.date; });
       state.schedule = all;
       scheduleNotifications();
+      scheduleAdhan();
     });
   }
 
@@ -2143,6 +2145,17 @@
         '</p>' +
       '</div>' +
       '<div class="card">' +
+        '<p class="eyebrow">Азан</p>' +
+        '<div class="settings-group">' +
+          '<div class="settings-row">' +
+            '<span>Азан в момент намаза</span>' +
+            '<button type="button" class="switch' + (state.adhanEnabled ? ' on' : '') + '" id="adhanToggle" aria-label="Азан в момент намаза"></button>' +
+          '</div>' +
+          '<button type="button" class="btn small" id="adhanPlayBtn" style="align-self:flex-start">' + ICONS.play + '<span>Послушать</span></button>' +
+        '</div>' +
+        '<p class="hint" style="margin-top:8px">Азан звучит в момент намаза, пока сайт открыт или добавлен на экран «Домой». Если звук не появляется, нажмите «Послушать» один раз.</p>' +
+      '</div>' +
+      '<div class="card">' +
         '<p class="eyebrow">Данные</p>' +
         '<p class="hint" style="padding:0 0 8px">Город, метод расчёта, избранные хадисы и дуа, тасбих.</p>' +
         '<div class="settings-group">' +
@@ -2269,6 +2282,17 @@
     }
     var exportBtn = document.getElementById('exportDataBtn');
     if (exportBtn) exportBtn.addEventListener('click', exportData);
+    var adhanToggle = document.getElementById('adhanToggle');
+    if (adhanToggle) {
+      adhanToggle.addEventListener('click', function () {
+        state.adhanEnabled = !state.adhanEnabled;
+        storeSet('adhan', state.adhanEnabled);
+        scheduleAdhan();
+        render();
+      });
+    }
+    var adhanPlayBtn = document.getElementById('adhanPlayBtn');
+    if (adhanPlayBtn) adhanPlayBtn.addEventListener('click', playAdhan);
     var importBtn = document.getElementById('importDataBtn');
     var importInput = document.getElementById('importDataInput');
     if (importBtn && importInput) {
@@ -2496,6 +2520,86 @@
           notificationTimers.push(timer);
         })(text, delay);
       }
+    }
+  }
+
+  var adhanTimers = [];
+  var adhanAudio = null;
+  var adhanUnlocked = false;
+
+  function clearAdhanTimers() {
+    for (var i = 0; i < adhanTimers.length; i++) {
+      clearTimeout(adhanTimers[i]);
+    }
+    adhanTimers = [];
+  }
+
+  function ensureAdhanAudio() {
+    if (!adhanAudio) {
+      adhanAudio = new Audio('assets/adhan.mp3');
+      adhanAudio.preload = 'auto';
+    }
+    return adhanAudio;
+  }
+
+  function playAdhan() {
+    try {
+      var audio = ensureAdhanAudio();
+      audio.muted = false;
+      audio.currentTime = 0;
+      var promise = audio.play();
+      if (promise && promise.then) {
+        promise.then(function () { adhanUnlocked = true; }).catch(function () {});
+      } else {
+        adhanUnlocked = true;
+      }
+    } catch (e) {}
+  }
+
+  function unlockAdhanAudio() {
+    if (adhanUnlocked) return;
+    try {
+      var audio = ensureAdhanAudio();
+      audio.muted = true;
+      var promise = audio.play();
+      if (promise && promise.then) {
+        promise.then(function () {
+          adhanUnlocked = true;
+          if (audio.muted) {
+            audio.pause();
+            audio.currentTime = 0;
+          }
+          audio.muted = false;
+        }).catch(function () {
+          audio.muted = false;
+        });
+      } else {
+        adhanUnlocked = true;
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+      }
+    } catch (e) {}
+  }
+
+  function scheduleAdhan() {
+    clearAdhanTimers();
+    if (!state.adhanEnabled) return;
+    var now = Date.now();
+    var scheduled = 0;
+    for (var i = 0; i < state.schedule.length && scheduled < 12; i++) {
+      var prayer = state.schedule[i];
+      if (prayer.date <= now) continue;
+      var delay = prayer.date - now;
+      if (delay > 2140000000) continue;
+      scheduled += 1;
+      (function (wait) {
+        var timer = setTimeout(function () {
+          playAdhan();
+          scheduleAdhan();
+        }, wait);
+        adhanTimers.push(timer);
+      })(delay);
     }
   }
 
@@ -2766,6 +2870,8 @@
   function boot() {
     bindUI();
     render();
+    document.addEventListener('click', unlockAdhanAudio, { once: true, capture: true });
+    document.addEventListener('touchstart', unlockAdhanAudio, { once: true, capture: true, passive: true });
     if ('serviceWorker' in navigator) {
       var hadController = !!navigator.serviceWorker.controller;
       var reloaded = false;
