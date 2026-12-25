@@ -2867,6 +2867,39 @@
     state.ticker = setInterval(updateCountdown, 1000);
   }
 
+  function updateServiceWorker() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (reg && reg.update) reg.update().catch(function () {});
+      }).catch(function () {});
+    }
+  }
+
+  function checkForUpdate() {
+    if (navigator.onLine === false) return;
+    fetch('app.js?check=' + Date.now(), { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('bad status');
+        return res.text();
+      })
+      .then(function (text) {
+        var hash = 0;
+        for (var i = 0; i < text.length; i++) {
+          hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+        }
+        var stored = storeGet('appHash', null);
+        if (stored === null) {
+          storeSet('appHash', hash);
+          return;
+        }
+        if (stored !== hash) {
+          storeSet('appHash', hash);
+          window.location.reload();
+        }
+      })
+      .catch(function () {});
+  }
+
   function boot() {
     bindUI();
     render();
@@ -2885,6 +2918,22 @@
         if (reg && reg.update) reg.update().catch(function () {});
       }).catch(function () {});
     }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate();
+        updateServiceWorker();
+      }
+    });
+    window.addEventListener('pageshow', function () { checkForUpdate(); });
+    window.addEventListener('focus', function () { checkForUpdate(); });
+    window.addEventListener('online', function () {
+      checkForUpdate();
+      updateServiceWorker();
+    });
+    setInterval(function () {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    }, 120000);
+    checkForUpdate();
     window.addEventListener('online', function () {
       loadSchedule().then(function () {
         render();

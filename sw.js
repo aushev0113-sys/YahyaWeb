@@ -1,4 +1,4 @@
-var CACHE_NAME = 'yahya-web-v3';
+var CACHE_NAME = 'yahya-web-v4';
 var PRECACHE = [
   './',
   './index.html',
@@ -44,7 +44,7 @@ self.addEventListener('fetch', function (event) {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).then(function (response) {
+      fetch(request, { cache: 'no-store' }).then(function (response) {
         var copy = response.clone();
         caches.open(CACHE_NAME).then(function (cache) {
           cache.put('./index.html', copy);
@@ -60,7 +60,7 @@ self.addEventListener('fetch', function (event) {
   }
 
   event.respondWith(
-    fetch(request).then(function (response) {
+    fetch(request, { cache: 'no-store' }).then(function (response) {
       if (response && response.ok) {
         var copy = response.clone();
         caches.open(CACHE_NAME).then(function (cache) {
