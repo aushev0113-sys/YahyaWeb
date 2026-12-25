@@ -1949,6 +1949,15 @@
         '</p>' +
       '</div>' +
       '<div class="card">' +
+        '<p class="eyebrow">Данные</p>' +
+        '<p class="hint" style="padding:0 0 8px">Город, метод расчёта, избранные хадисы и дуа, тасбих.</p>' +
+        '<div class="settings-group">' +
+          '<button type="button" class="btn gold" id="exportDataBtn" style="width:100%">Сохранить данные</button>' +
+          '<button type="button" class="btn" id="importDataBtn" style="width:100%">Загрузить данные</button>' +
+          '<input type="file" id="importDataInput" accept="application/json,.json" hidden>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
         '<p class="eyebrow">О приложении</p>' +
         '<p class="card-text muted">Яхья — намаз, кибла, хадисы, дуа и тасбих. Веб-версия 1.0.</p>' +
         '<a class="about-link" style="margin-top:12px" href="https://github.com/aushev0113-sys/YahyaAndroidAPK/releases/latest/download/Yahya.apk" target="_blank" rel="noopener">Скачать версию для Android</a>' +
@@ -2056,6 +2065,123 @@
         render();
       });
     }
+    var exportBtn = document.getElementById('exportDataBtn');
+    if (exportBtn) exportBtn.addEventListener('click', exportData);
+    var importBtn = document.getElementById('importDataBtn');
+    var importInput = document.getElementById('importDataInput');
+    if (importBtn && importInput) {
+      importBtn.addEventListener('click', function () {
+        importInput.value = '';
+        importInput.click();
+      });
+      importInput.addEventListener('change', function (event) {
+        var file = event.target.files && event.target.files[0];
+        if (file) importDataFromFile(file);
+      });
+    }
+  }
+
+  function exportData() {
+    var targetRaw = Number(state.tasbih.target);
+    var target = targetRaw === 100 ? 100 : (targetRaw === 99 ? 99 : 33);
+    var data = {
+      app: 'yahya-web',
+      version: 1,
+      savedAt: new Date().toISOString(),
+      city: state.cityId,
+      method: state.method,
+      hadithFavs: getHadithFavs(),
+      duaFavs: getDuaFavs(),
+      tasbih: {
+        count: Math.max(0, Number(state.tasbih.count) || 0),
+        target: target
+      }
+    };
+    try {
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = 'yahya-backup.json';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      toast('Файл сохранён');
+    } catch (e) {
+      toast('Не удалось сохранить файл');
+    }
+  }
+
+  function importDataFromFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(String(reader.result || '{}'));
+        if (!data || typeof data !== 'object') throw new Error('bad file');
+        var reloadSchedule = false;
+        if (typeof data.city === 'string') {
+          for (var i = 0; i < CITIES.length; i++) {
+            if (CITIES[i].id === data.city) {
+              if (state.cityId !== data.city) reloadSchedule = true;
+              state.cityId = data.city;
+              storeSet('city', data.city);
+              break;
+            }
+          }
+        }
+        if (typeof data.method === 'number') {
+          for (var m = 0; m < METHODS.length; m++) {
+            if (METHODS[m].id === data.method) {
+              if (state.method !== data.method) reloadSchedule = true;
+              state.method = data.method;
+              storeSet('method', data.method);
+              break;
+            }
+          }
+        }
+        if (Array.isArray(data.hadithFavs)) {
+          var hadiths = [];
+          for (var h = 0; h < data.hadithFavs.length; h++) {
+            if (typeof data.hadithFavs[h] === 'string' && data.hadithFavs[h]) {
+              hadiths.push(data.hadithFavs[h]);
+            }
+          }
+          storeSet('hadithFavs', hadiths);
+        }
+        if (Array.isArray(data.duaFavs)) {
+          var duas = [];
+          for (var d = 0; d < data.duaFavs.length; d++) {
+            if (typeof data.duaFavs[d] === 'string' && data.duaFavs[d]) {
+              duas.push(data.duaFavs[d]);
+            }
+          }
+          storeSet('duaFavs', duas);
+        }
+        if (data.tasbih && typeof data.tasbih === 'object') {
+          var count = Math.max(0, Number(data.tasbih.count) || 0);
+          var targetRaw = Number(data.tasbih.target);
+          var target = targetRaw === 100 ? 100 : (targetRaw === 99 ? 99 : 33);
+          state.tasbih = { count: count, target: target };
+          storeSet('tasbih', state.tasbih);
+        }
+        if (reloadSchedule) {
+          state.schedule = [];
+          render();
+          loadSchedule().then(function () { render(); }).catch(function () {});
+        } else {
+          render();
+        }
+        toast('Данные загружены');
+      } catch (e) {
+        toast('Не удалось загрузить файл');
+      }
+    };
+    reader.onerror = function () {
+      toast('Не удалось загрузить файл');
+    };
+    reader.readAsText(file);
   }
 
   function clearNotificationTimers() {
