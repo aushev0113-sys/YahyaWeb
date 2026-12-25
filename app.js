@@ -955,6 +955,9 @@
     }
   }
 
+  var INSTAGRAM_URL = 'https://instagram.com/yahya.namaz.app';
+  var SHARE_CAPTION = 'Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих\n' + INSTAGRAM_URL;
+
   function sendStory(canvas, blob) {
     var file = null;
     if (blob && typeof File !== 'undefined') {
@@ -965,7 +968,7 @@
       }
     }
     if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: 'Яхья' }).catch(function (error) {
+      navigator.share({ files: [file], text: SHARE_CAPTION }).catch(function (error) {
         if (error && error.name === 'AbortError') return;
         saveStory(canvas);
       });
