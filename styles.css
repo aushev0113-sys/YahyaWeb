@@ -92,6 +92,13 @@ body {
   font-weight: 700;
 }
 
+.help-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
 .brand-logo {
   width: 44px;
   height: 44px;

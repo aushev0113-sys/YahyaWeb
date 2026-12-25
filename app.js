@@ -228,6 +228,7 @@
     duaFavOnly: false,
     favQuery: '',
     favMode: 'hadiths',
+    helpQuery: '',
     tasbih: storeGet('tasbih', { count: 0, target: 33 }),
     heading: null,
     ticker: 0,
@@ -1067,6 +1068,7 @@
     if (!view) return;
     if (state.tab === 'settings') renderSettings(view);
     else if (state.tab === 'favorites') renderFavorites(view);
+    else if (state.tab === 'help') renderHelp(view);
     else if (state.tab === 'prayer') renderPrayer(view);
     else if (state.tab === 'qibla') renderQibla(view);
     else if (state.tab === 'hadiths') renderHadiths(view);
@@ -1952,6 +1954,125 @@
     }
   }
 
+  // MARK: - Help screen
+
+  var HELP_SECTIONS = [
+    {
+      title: 'Намаз',
+      description: 'Времена намаза на сегодня, обратный отсчёт до следующего намаза, ифтар и сухур, выбор города и метода расчёта, отправка расписания.',
+      tab: 'prayer'
+    },
+    {
+      title: 'Кибла',
+      description: 'Компас с направлением на Каабу для выбранного города.',
+      tab: 'qibla'
+    },
+    {
+      title: 'Мечети',
+      description: 'Список мечетей, маршрут до выбранной мечети и добавление своей мечети с городом или селом в общую базу.',
+      tab: 'qibla',
+      openMosques: true
+    },
+    {
+      title: 'Хадисы',
+      description: 'Хадис дня и список «Сахих аль-Бухари» с поиском, избранным, озвучкой и карточками для сторис.',
+      tab: 'hadiths'
+    },
+    {
+      title: 'Дуа',
+      description: 'Дуа из Корана и сунны с арабским текстом, транскрипцией, переводом, поиском и озвучкой.',
+      tab: 'duas'
+    },
+    {
+      title: 'Тасбих',
+      description: 'Счётчик зикра с целью 33, 99 и режимом «После намаза · 33 / 33 / 34».',
+      tab: 'tasbih'
+    },
+    {
+      title: 'Избранное',
+      description: 'Все отмеченные сердечком хадисы и дуа в одном месте.',
+      tab: 'favorites'
+    },
+    {
+      title: 'Уведомления',
+      description: 'Включите уведомления в настройках: время намаза, хадисы дня и напоминание в пятницу в 13:00 приходят, пока сайт открыт или добавлен на экран «Домой».',
+      tab: 'settings'
+    },
+    {
+      title: 'Офлайн-режим',
+      description: 'Страница, хадисы и дуа сохраняются в памяти, сайт открывается без интернета, а время намаза считается на телефоне.',
+      tab: 'prayer'
+    }
+  ];
+
+  function renderHelp(root) {
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" id="helpBackBtn" aria-label="Назад">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>' +
+        '<h1>Помощь</h1>' +
+      '</div>' +
+      '<input id="helpSearch" class="search-input" type="search" placeholder="Поиск по разделам" value="' + esc(state.helpQuery) + '" autocomplete="off">' +
+      '<div id="helpList" class="list"></div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">На экран «Домой»</p>' +
+        '<p class="card-text muted">В Safari нажмите «Поделиться» → «На экран «Домой»». Сайт будет открываться как приложение, без панели браузера, и сможет присылать уведомления.</p>' +
+      '</div>';
+
+    var back = document.getElementById('helpBackBtn');
+    if (back) {
+      back.addEventListener('click', function () {
+        state.tab = state.prevTab || 'settings';
+        render();
+      });
+    }
+    var search = document.getElementById('helpSearch');
+    if (search) {
+      search.addEventListener('input', function (event) {
+        state.helpQuery = event.target.value;
+        renderHelpList();
+      });
+    }
+    renderHelpList();
+  }
+
+  function renderHelpList() {
+    var list = document.getElementById('helpList');
+    if (!list) return;
+    var query = norm(state.helpQuery);
+    var html = '';
+    for (var i = 0; i < HELP_SECTIONS.length; i++) {
+      var section = HELP_SECTIONS[i];
+      var haystack = norm(section.title + ' ' + section.description);
+      if (query && haystack.indexOf(query) === -1) continue;
+      html +=
+        '<div class="card">' +
+          '<p class="help-title">' + esc(section.title) + '</p>' +
+          '<p class="card-text muted" style="margin-top:4px">' + esc(section.description) + '</p>' +
+          '<div class="card-actions">' +
+            '<button type="button" class="btn small gold" data-help-index="' + i + '">Открыть</button>' +
+          '</div>' +
+        '</div>';
+    }
+    if (!html) {
+      html = '<div class="empty">Ничего не найдено.</div>';
+    }
+    list.innerHTML = html;
+    var buttons = list.querySelectorAll('[data-help-index]');
+    for (var b = 0; b < buttons.length; b++) {
+      buttons[b].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-help-index'));
+        var section = HELP_SECTIONS[index];
+        if (!section) return;
+        state.prevTab = 'help';
+        state.tab = section.tab;
+        render();
+        if (section.openMosques) openMosqueSheet();
+      });
+    }
+  }
+
   // MARK: - Settings
 
   function renderSettings(root) {
@@ -1990,6 +2111,9 @@
           '</button>' +
           '<button type="button" class="settings-row" id="settingsFavorites">' +
             '<span>Избранное</span><span class="value">›</span>' +
+          '</button>' +
+          '<button type="button" class="settings-row" id="settingsHelp">' +
+            '<span>Помощь</span><span class="value">›</span>' +
           '</button>' +
         '</div>' +
       '</div>' +
@@ -2055,6 +2179,14 @@
       favRow.addEventListener('click', function () {
         state.prevTab = 'settings';
         state.tab = 'favorites';
+        render();
+      });
+    }
+    var helpRow = document.getElementById('settingsHelp');
+    if (helpRow) {
+      helpRow.addEventListener('click', function () {
+        state.prevTab = 'settings';
+        state.tab = 'help';
         render();
       });
     }
