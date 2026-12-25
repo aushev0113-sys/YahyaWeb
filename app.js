@@ -163,11 +163,11 @@
   var FALLBACK_SPONSORS = [
     {
       name: 'Кафе Zeytun',
-      phone: '+7 901 919-80-08',
+      phone: '+7 906 003-30-00',
       address: 'г. Карабулак, ул. Осканова, 100',
       links: [
         { title: 'Instagram', url: 'https://www.instagram.com/zeytun_ing?bqrl=MXQ5Zno5cXluZXpmOA==' },
-        { title: 'WhatsApp', url: 'https://wa.me/79019198008' }
+        { title: 'WhatsApp', url: 'https://wa.me/79060033000' }
       ]
     }
   ];
