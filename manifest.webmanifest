@@ -1,0 +1,20 @@
+{
+  "name": "Яхья — намаз, кибла, дуа",
+  "short_name": "Яхья",
+  "description": "Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа, тасбих",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05150f",
+  "theme_color": "#05150f",
+  "icons": [
+    {
+      "src": "assets/logo.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
