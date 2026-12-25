@@ -1621,7 +1621,7 @@
         '</div>' +
         '<p class="hint" style="margin-top:8px">' +
           (canNotify
-            ? 'Уведомления приходят, пока сайт открыт или добавлен на экран «Домой».'
+            ? 'Уведомления приходят, пока сайт открыт или добавлен на экран «Домой»: время намаза и каждую пятницу в 13:00 — «Пусть Аллах примет ваш намаз!».'
             : 'Этот браузер не поддерживает уведомления.') +
         '</p>' +
       '</div>' +
@@ -1690,12 +1690,32 @@
         var timer = setTimeout(function () {
           try {
             new Notification('Время намаза: ' + item.name, {
-              body: city.name + ', ' + cityClock(city, item.date)
+              body: city.name + ', ' + cityClock(city, item.date),
+              icon: 'assets/logo.png'
             });
           } catch (e) {}
         }, wait + 500);
         notificationTimers.push(timer);
       })(prayer, delay);
+    }
+
+    var nowDate = new Date();
+    var friday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate(), 13, 0, 0, 0);
+    var daysUntilFriday = (5 - nowDate.getDay() + 7) % 7;
+    friday.setDate(friday.getDate() + daysUntilFriday);
+    if (friday.getTime() <= nowDate.getTime()) friday.setDate(friday.getDate() + 7);
+    var fridayDelay = friday.getTime() - nowDate.getTime();
+    if (fridayDelay > 0 && fridayDelay < 2140000000) {
+      var fridayTimer = setTimeout(function () {
+        try {
+          new Notification('🤲 Пусть Аллах примет ваш намаз!', {
+            body: 'Пятничная молитва — Джума. Сегодня лучший день для суры «Аль-Кахф» и салаватов.',
+            icon: 'assets/logo.png'
+          });
+        } catch (e) {}
+        scheduleNotifications();
+      }, fridayDelay);
+      notificationTimers.push(fridayTimer);
     }
   }
 
