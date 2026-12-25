@@ -1222,6 +1222,53 @@ body {
   text-align: center;
 }
 
+.about-details {
+  margin-top: 10px;
+  border-radius: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.about-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.about-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.about-details summary::after {
+  content: "›";
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.about-details[open] summary::after {
+  content: "⌄";
+}
+
+.about-bullets {
+  margin: 0;
+  padding: 0 16px 14px 30px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.about-bullets li::marker {
+  color: var(--gold);
+}
+
 @media (max-width: 380px) {
   .view {
     padding: 12px 12px 20px;

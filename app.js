@@ -2215,6 +2215,43 @@
           '</div>';
       }
     }
+    var aboutFeatures = [
+      'Время намаза и обратный отсчёт до следующего намаза',
+      'Время намаза без интернета',
+      'Уведомления о намазе, хадисах дня и пятнице',
+      'Азан в момент намаза и прослушивание азана',
+      'Хадисы дня и избранное',
+      'Дуа из Корана и сунны с транскрипцией',
+      'Аят 78:8 и прослушивание дуа и аятов',
+      'Тасбих со счётчиком',
+      'Кибла: компас и мечети рядом',
+      'Сторис для Инстаграма',
+      'Выбор города и метода расчёта',
+      'Сохранение и загрузка данных',
+      'Спонсоры и помощь Безликим'
+    ];
+    var aboutChanges = [
+      'Фирменные цвета иконок Instagram и WhatsApp',
+      'Аят 78:8 в разделе «Дуа» с озвучкой',
+      'Транскрипция дуа по нажатию',
+      'Спонсоры и связь через Instagram и WhatsApp',
+      'Азан в момент намаза и кнопка прослушивания',
+      'Уведомления о намазе, хадисах дня и пятнице',
+      'Работа без интернета и обновление на экране «Домой»',
+      'Сторис для Инстаграма',
+      'Мечети рядом и маршрут',
+      'Кибла: компас и мечети рядом',
+      'Тасбих',
+      'Сохранение и загрузка данных'
+    ];
+    var aboutFeaturesHtml = '';
+    for (var af = 0; af < aboutFeatures.length; af++) {
+      aboutFeaturesHtml += '<li>' + esc(aboutFeatures[af]) + '</li>';
+    }
+    var aboutChangesHtml = '';
+    for (var ac = 0; ac < aboutChanges.length; ac++) {
+      aboutChangesHtml += '<li>' + esc(aboutChanges[ac]) + '</li>';
+    }
     root.innerHTML =
       '<button type="button" class="back-btn" id="settingsBack">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -2289,8 +2326,16 @@
         '</div>' +
       '</div>' +
       '<div class="card">' +
-        '<p class="eyebrow">О приложении</p>' +
+        '<p class="eyebrow">О Яхье</p>' +
         '<p class="card-text muted">Яхья — намаз, кибла, хадисы, дуа и тасбих. Веб-версия 1.0.</p>' +
+        '<details class="about-details">' +
+          '<summary>Что умеет</summary>' +
+          '<ul class="about-bullets">' + aboutFeaturesHtml + '</ul>' +
+        '</details>' +
+        '<details class="about-details">' +
+          '<summary>Список изменений</summary>' +
+          '<ul class="about-bullets">' + aboutChangesHtml + '</ul>' +
+        '</details>' +
         '<a class="about-link" style="margin-top:12px" href="https://github.com/aushev0113-sys/YahyaAndroidAPK/releases/latest/download/Yahya.apk" target="_blank" rel="noopener">Скачать версию для Android</a>' +
       '</div>' +
       '<a class="bezlikie-card" href="' + BEZLIKIE_URL + '" target="_blank" rel="noopener" style="text-decoration:none">' +
