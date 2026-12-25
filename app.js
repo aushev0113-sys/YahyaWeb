@@ -261,6 +261,23 @@
     return pad2(hours) + ':' + pad2(minutes) + ':' + pad2(seconds);
   }
 
+  var MONTHS_RU = [
+    'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
+  ];
+
+  function scheduleShareText(city, items, now) {
+    var p = cityParts(city, new Date(now));
+    var lines = [];
+    lines.push('Время намаза — ' + city.name + ', ' + p.d + ' ' + MONTHS_RU[p.m - 1] + ' ' + p.y);
+    for (var i = 0; i < items.length; i++) {
+      lines.push(items[i].name + ': ' + cityClock(city, items[i].date));
+    }
+    lines.push('');
+    lines.push('Яхья — @yahya.namaz.app');
+    return lines.join('\n');
+  }
+
   // MARK: - Prayer times
 
   function julianDate(y, m, d) {
@@ -1035,9 +1052,11 @@
     state.nextAt = next.date;
     var todayKey = cityDayKey(city, new Date(now));
     var rows = '';
+    var todayItems = [];
     for (var j = 0; j < state.schedule.length; j++) {
       var prayer = state.schedule[j];
       if (cityDayKey(city, new Date(prayer.date)) !== todayKey) continue;
+      todayItems.push(prayer);
       var isNext = prayer.date === next.date;
       var isPast = prayer.date <= now;
       var cls = 'time-row' + (isNext ? ' next' : '') + (isPast && !isNext ? ' past' : '');
@@ -1076,6 +1095,9 @@
       '<div class="card">' +
         '<p class="eyebrow">Время намаза сегодня</p>' +
         '<div class="times">' + rows + '</div>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small" id="shareScheduleBtn">' + ICONS.share + '<span>Отправить расписание</span></button>' +
+        '</div>' +
       '</div>' +
       (hadith ?
       '<div class="card">' +
@@ -1091,6 +1113,21 @@
       '</div>' : '');
 
     bindListenButtons(root);
+    var shareScheduleBtn = document.getElementById('shareScheduleBtn');
+    if (shareScheduleBtn) {
+      shareScheduleBtn.addEventListener('click', function () {
+        var clickNow = Date.now();
+        var clickCity = currentCity();
+        var key = cityDayKey(clickCity, new Date(clickNow));
+        var items = [];
+        for (var k = 0; k < state.schedule.length; k++) {
+          var prayer = state.schedule[k];
+          if (cityDayKey(clickCity, new Date(prayer.date)) === key) items.push(prayer);
+        }
+        if (!items.length) return;
+        shareText(scheduleShareText(clickCity, items, clickNow));
+      });
+    }
     var shareBtn = document.getElementById('homeShare');
     if (shareBtn) {
       shareBtn.addEventListener('click', function () {
