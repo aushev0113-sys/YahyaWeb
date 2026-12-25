@@ -568,6 +568,27 @@ body {
   font-weight: 600;
 }
 
+.tasbih-phases {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.tasbih-phase {
+  font-size: 12px;
+  color: rgba(244, 241, 234, 0.4);
+}
+
+.tasbih-phase.active {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.locate-btn {
+  width: 100%;
+  flex: none;
+}
+
 .segmented {
   display: inline-flex;
   padding: 4px;

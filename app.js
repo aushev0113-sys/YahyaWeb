@@ -1595,11 +1595,63 @@
     }
   }
 
-  function renderTasbih(root) {
-    var target = state.tasbih.target === 99 ? 99 : 33;
+  function tasbihChainState(count) {
+    var sizes = [33, 33, 34];
+    var offsets = [0, 33, 66];
+    var names = ['Субхана-Ллах', 'Альхамдулиллях', 'Аллаху Акбар'];
+    var phase = count < 33 ? 0 : (count < 66 ? 1 : 2);
+    return {
+      phase: phase,
+      shown: count - offsets[phase],
+      phrase: names[phase],
+      total: sizes[phase]
+    };
+  }
+
+  function updateTasbihDom() {
+    var storedTarget = Number(state.tasbih.target);
+    var goal = storedTarget === 99 ? 99 : (storedTarget === 100 ? 100 : 33);
     var count = Math.max(0, Number(state.tasbih.count) || 0);
+    var chain = goal === 100;
+    var data = chain ? tasbihChainState(count) : null;
+    var shown = chain ? data.shown : count;
+    var phrase = chain ? data.phrase : 'Субхана-Ллах';
+    var frac = chain ? data.shown / data.total : Math.min(1, count / goal);
+    var countEl = document.getElementById('tasbihCount');
+    if (countEl) countEl.textContent = String(shown);
+    var phraseEl = document.getElementById('tasbihPhrase');
+    if (phraseEl) phraseEl.textContent = phrase;
+    var ring = document.getElementById('tasbihRing');
+    if (ring) ring.style.strokeDashoffset = String(TASBIH_LENGTH * (1 - Math.max(0, Math.min(1, frac))));
+    if (chain) {
+      var phases = document.querySelectorAll('#tasbihPhases [data-phase]');
+      for (var i = 0; i < phases.length; i++) {
+        phases[i].classList.toggle('active', Number(phases[i].getAttribute('data-phase')) === data.phase);
+      }
+    }
+  }
+
+  function renderTasbih(root) {
+    var storedTarget = Number(state.tasbih.target);
+    var target = storedTarget === 99 ? 99 : (storedTarget === 100 ? 100 : 33);
+    var count = Math.max(0, Number(state.tasbih.count) || 0);
+    var chain = target === 100;
+    if (chain && count >= 100) count = 0;
     state.tasbih = { count: count, target: target };
-    var frac = Math.min(1, count / target);
+    var data = chain ? tasbihChainState(count) : null;
+    var shown = chain ? data.shown : count;
+    var phrase = chain ? data.phrase : 'Субхана-Ллах';
+    var frac = chain ? data.shown / data.total : Math.min(1, count / target);
+    var phasesHtml = '';
+    if (chain) {
+      var sizes = [33, 33, 34];
+      phasesHtml = '<span class="tasbih-phases" id="tasbihPhases">';
+      for (var p = 0; p < sizes.length; p++) {
+        phasesHtml += '<span class="tasbih-phase' + (p === data.phase ? ' active' : '') +
+          '" data-phase="' + p + '">×' + sizes[p] + '</span>';
+      }
+      phasesHtml += '</span>';
+    }
     root.innerHTML =
       '<div class="tasbih-wrap">' +
         '<div class="segmented">' +
@@ -1609,30 +1661,35 @@
         '<button type="button" class="tasbih-circle" id="tasbihTap" aria-label="Увеличить счёт">' +
           '<svg class="tasbih-ring" viewBox="0 0 260 260" aria-hidden="true">' +
             '<circle cx="130" cy="130" r="' + TASBIH_RADIUS + '" fill="none" stroke="rgba(233,195,117,0.14)" stroke-width="7"></circle>' +
-            '<circle class="tasbih-progress" id="tasbihRing" cx="130" cy="130" r="' + TASBIH_RADIUS + '" stroke-dasharray="' + TASBIH_LENGTH + '" stroke-dashoffset="' + (TASBIH_LENGTH * (1 - frac)) + '"></circle>' +
+            '<circle class="tasbih-progress" id="tasbihRing" cx="130" cy="130" r="' + TASBIH_RADIUS + '" stroke-dasharray="' + TASBIH_LENGTH + '" stroke-dashoffset="' + (TASBIH_LENGTH * (1 - Math.max(0, Math.min(1, frac)))) + '"></circle>' +
           '</svg>' +
           '<span class="tasbih-inner">' +
-            '<span class="tasbih-count" id="tasbihCount">' + count + '</span>' +
-            '<span class="tasbih-label">Субхана-Ллах</span>' +
+            '<span class="tasbih-count" id="tasbihCount">' + shown + '</span>' +
+            '<span class="tasbih-label" id="tasbihPhrase">' + esc(phrase) + '</span>' +
+            phasesHtml +
           '</span>' +
         '</button>' +
+        '<button type="button" class="btn' + (chain ? ' gold' : '') + '" id="tasbihAfterBtn" style="width:100%">После намаза · 33 / 33 / 34</button>' +
         '<button type="button" class="btn" id="tasbihReset">Сбросить</button>' +
       '</div>';
 
     var tap = document.getElementById('tasbihTap');
     tap.addEventListener('click', function () {
-      state.tasbih.count += 1;
+      if (state.tasbih.target === 100) {
+        var next = state.tasbih.count + 1;
+        if (next >= 100) next = 0;
+        state.tasbih.count = next;
+        if (next === 0 || next === 33 || next === 66) {
+          if (navigator.vibrate) navigator.vibrate(60);
+        }
+      } else {
+        state.tasbih.count += 1;
+        if (state.tasbih.count === state.tasbih.target) {
+          if (navigator.vibrate) navigator.vibrate(60);
+        }
+      }
       storeSet('tasbih', state.tasbih);
-      var countEl = document.getElementById('tasbihCount');
-      if (countEl) countEl.textContent = String(state.tasbih.count);
-      var ring = document.getElementById('tasbihRing');
-      if (ring) {
-        var value = Math.min(1, state.tasbih.count / state.tasbih.target);
-        ring.style.strokeDashoffset = String(TASBIH_LENGTH * (1 - value));
-      }
-      if (state.tasbih.count === state.tasbih.target) {
-        if (navigator.vibrate) navigator.vibrate(60);
-      }
+      updateTasbihDom();
     });
 
     var reset = document.getElementById('tasbihReset');
@@ -1641,6 +1698,16 @@
       storeSet('tasbih', state.tasbih);
       render();
     });
+
+    var afterBtn = document.getElementById('tasbihAfterBtn');
+    if (afterBtn) {
+      afterBtn.addEventListener('click', function () {
+        state.tasbih.target = 100;
+        state.tasbih.count = 0;
+        storeSet('tasbih', state.tasbih);
+        render();
+      });
+    }
 
     var choices = root.querySelectorAll('[data-target]');
     for (var i = 0; i < choices.length; i++) {
@@ -1962,6 +2029,61 @@
 
   // MARK: - City sheet
 
+  function distanceKm(lat1, lon1, lat2, lon2) {
+    var rad = Math.PI / 180;
+    var r = 6371;
+    var dLat = (lat2 - lat1) * rad;
+    var dLon = (lon2 - lon1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function nearestCity(lat, lon) {
+    var best = null;
+    var bestDistance = Infinity;
+    for (var i = 0; i < CITIES.length; i++) {
+      var distance = distanceKm(lat, lon, CITIES[i].lat, CITIES[i].lon);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = CITIES[i];
+      }
+    }
+    return best;
+  }
+
+  function locateNearestCity() {
+    if (!navigator.geolocation) {
+      toast('Геолокация недоступна');
+      return;
+    }
+    var button = document.getElementById('locateCityBtn');
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Определяю…';
+    }
+    function restore() {
+      if (button) {
+        button.disabled = false;
+        button.textContent = 'Определить местоположение';
+      }
+    }
+    navigator.geolocation.getCurrentPosition(function (position) {
+      restore();
+      var city = nearestCity(position.coords.latitude, position.coords.longitude);
+      if (!city) {
+        toast('Не удалось определить город');
+        return;
+      }
+      selectCity(city.id);
+      toast('Город: ' + city.name);
+    }, function () {
+      restore();
+      toast('Не удалось определить местоположение');
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  }
+
   function renderCityList() {
     var list = document.getElementById('cityList');
     var search = document.getElementById('citySearch');
@@ -2087,6 +2209,8 @@
     }
     var search = document.getElementById('citySearch');
     if (search) search.addEventListener('input', renderCityList);
+    var locateBtn = document.getElementById('locateCityBtn');
+    if (locateBtn) locateBtn.addEventListener('click', locateNearestCity);
 
     var closeMosque = document.getElementById('closeMosqueSheet');
     if (closeMosque) closeMosque.addEventListener('click', closeMosqueSheet);
