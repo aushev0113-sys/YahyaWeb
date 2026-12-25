@@ -1059,6 +1059,12 @@ body {
   padding: 0 4px;
 }
 
+.hint a {
+  color: var(--gold);
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .back-btn {
   display: inline-flex;
   align-items: center;

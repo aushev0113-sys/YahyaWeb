@@ -2198,7 +2198,9 @@
       '<div class="card">' +
         '<p class="eyebrow">Спонсоры</p>' +
         sponsorsHtml +
-        '<p class="hint" style="margin-top:10px">Хотите стать спонсором? Напишите нам в Instagram или WhatsApp.</p>' +
+        '<p class="hint" style="margin-top:10px">Хотите стать спонсором? Напишите нам в ' +
+          '<a href="https://ig.me/m/yahya.namaz.app" target="_blank" rel="noopener">Instagram</a> или ' +
+          '<a href="https://wa.me/9060033000" target="_blank" rel="noopener">WhatsApp</a>.</p>' +
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">О приложении</p>' +
