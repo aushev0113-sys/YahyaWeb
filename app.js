@@ -162,7 +162,9 @@
 
   var FALLBACK_SPONSORS = [
     {
-      name: 'Zeytun',
+      name: 'Кафе Zeytun',
+      phone: '+7 901 919-80-08',
+      address: 'г. Карабулак, ул. Осканова, 100',
       links: [
         { title: 'Instagram', url: 'https://www.instagram.com/zeytun_ing?bqrl=MXQ5Zno5cXluZXpmOA==' },
         { title: 'WhatsApp', url: 'https://wa.me/79019198008' }
@@ -179,7 +181,7 @@
     story: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3.5" width="10" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v6m0 0-2.2-2.2M12 14.5l2.2-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5.5c0 4.6-3 8-7 9.5-4-1.5-7-4.9-7-9.5V6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.5 9.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.2" fill="currentColor"/></svg>',
-    whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.9 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.3 8.9c.2-.4.4-.5.7-.5h.5c.2 0 .4.1.5.5l.6 1.4c.1.3 0 .5-.2.7l-.4.5c.4.9 1.1 1.6 2 2l.5-.4c.2-.2.4-.3.7-.2l1.4.6c.4.1.5.3.5.5v.5c0 .3-.1.5-.5.7-.5.2-1.1.3-1.7.1-2.6-.7-4.7-2.8-5.4-5.4-.2-.6-.1-1.2.1-1.7Z" fill="currentColor"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M4 5.2C4 3.7 5.2 2.5 6.7 2.5h10.6C18.8 2.5 20 3.7 20 5.2v8.1c0 1.5-1.2 2.7-2.7 2.7H9.6l-3.8 3.5c-.6.5-1.3.1-1.3-.7V5.2Zm5.1 2.4c.2-.4.5-.5.8-.5h.4c.2 0 .4.1.5.4l.6 1.3c.1.3 0 .5-.2.7l-.4.4c.4.8 1.1 1.5 1.9 1.9l.4-.4c.2-.2.4-.2.6-.1l1.3.5c.3.1.4.3.4.5v.4c0 .3-.1.6-.5.7-.5.2-1.1.3-1.6.1-2.4-.6-4.3-2.5-4.9-4.9-.2-.5-.1-1.1.1-1.6Z" fill="currentColor"/></svg>',
     crescent: '<svg class="crescent" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.7 6.7 0 0 0 9.7 9.7Z" fill="currentColor"/></svg>'
   };
 
@@ -2184,35 +2186,11 @@
       sponsorsHtml = '<p class="card-text muted">Пока нет спонсоров — станьте первым!</p>';
     } else {
       for (var sp = 0; sp < state.sponsors.length; sp++) {
-        var sponsor = state.sponsors[sp];
-        var sponsorLinks = '';
-        for (var sl = 0; sl < sponsor.links.length; sl++) {
-          var sponsorLink = sponsor.links[sl];
-          if (!sponsorLink || !sponsorLink.url) continue;
-          var linkTitle = sponsorLink.title || 'Ссылка';
-          var linkLower = linkTitle.toLowerCase();
-          var linkIcon = null;
-          var linkClass = '';
-          if (linkLower.indexOf('instagram') !== -1) {
-            linkIcon = ICONS.instagram;
-            linkClass = ' sponsor-instagram';
-          } else if (linkLower.indexOf('whatsapp') !== -1) {
-            linkIcon = ICONS.whatsapp;
-            linkClass = ' sponsor-whatsapp';
-          }
-          if (linkIcon) {
-            sponsorLinks += '<a class="sponsor-icon-link' + linkClass + '" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener" aria-label="' +
-              esc(linkTitle) + '">' + linkIcon + '</a>';
-          } else {
-            sponsorLinks += '<a class="btn small" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener">' +
-              esc(linkTitle) + '</a>';
-          }
-        }
         sponsorsHtml +=
-          '<div class="settings-row">' +
-            '<span class="sponsor-name">' + esc(sponsor.name) + '</span>' +
-            '<div class="sponsor-links">' + sponsorLinks + '</div>' +
-          '</div>';
+          '<button type="button" class="settings-row sponsor-row" data-sponsor="' + sp + '">' +
+            '<span class="sponsor-name">' + esc(state.sponsors[sp].name) + '</span>' +
+            '<span class="value">›</span>' +
+          '</button>';
       }
     }
     var aboutFeatures = [
@@ -2370,6 +2348,12 @@
         state.prevTab = 'settings';
         state.tab = 'help';
         render();
+      });
+    }
+    var sponsorButtons = root.querySelectorAll('[data-sponsor]');
+    for (var sb = 0; sb < sponsorButtons.length; sb++) {
+      sponsorButtons[sb].addEventListener('click', function (event) {
+        openSponsorSheet(Number(event.currentTarget.getAttribute('data-sponsor')));
       });
     }
     var methodButtons = root.querySelectorAll('[data-method]');
@@ -2949,6 +2933,74 @@
     if (sheet) sheet.hidden = true;
   }
 
+  // MARK: - Sponsor sheet
+
+  function sponsorLinksHtml(sponsor) {
+    if (!sponsor || !Array.isArray(sponsor.links)) return '';
+    var html = '';
+    for (var i = 0; i < sponsor.links.length; i++) {
+      var link = sponsor.links[i];
+      if (!link || !link.url) continue;
+      var title = link.title || 'Ссылка';
+      var lower = title.toLowerCase();
+      var icon = null;
+      var cls = '';
+      if (lower.indexOf('instagram') !== -1) {
+        icon = ICONS.instagram;
+        cls = ' sponsor-instagram';
+      } else if (lower.indexOf('whatsapp') !== -1) {
+        icon = ICONS.whatsapp;
+        cls = ' sponsor-whatsapp';
+      }
+      if (icon) {
+        html += '<a class="sponsor-icon-link' + cls + '" href="' + esc(link.url) + '" target="_blank" rel="noopener" aria-label="' +
+          esc(title) + '">' + icon + '</a>';
+      } else {
+        html += '<a class="btn small" href="' + esc(link.url) + '" target="_blank" rel="noopener">' +
+          esc(title) + '</a>';
+      }
+    }
+    return html;
+  }
+
+  function openSponsorSheet(index) {
+    var sponsor = state.sponsors[index];
+    if (!sponsor) return;
+    var sheet = document.getElementById('sponsorSheet');
+    var title = document.getElementById('sponsorSheetTitle');
+    var body = document.getElementById('sponsorSheetBody');
+    if (!sheet || !body) return;
+    if (title) title.textContent = sponsor.name;
+    var html = '';
+    if (sponsor.phone) {
+      var tel = String(sponsor.phone).replace(/[^+\d]/g, '');
+      html += '<div class="sponsor-detail-row">' +
+        '<span class="sponsor-detail-label">Телефон</span>' +
+        '<a class="sponsor-detail-value" href="tel:' + esc(tel) + '">' + esc(sponsor.phone) + '</a>' +
+      '</div>';
+    }
+    if (sponsor.address) {
+      html += '<div class="sponsor-detail-row">' +
+        '<span class="sponsor-detail-label">Адрес</span>' +
+        '<span class="sponsor-detail-value">' + esc(sponsor.address) + '</span>' +
+      '</div>';
+    }
+    var linksHtml = sponsorLinksHtml(sponsor);
+    if (linksHtml) {
+      html += '<div class="sponsor-detail-row">' +
+        '<span class="sponsor-detail-label">Написать</span>' +
+        '<div class="sponsor-links">' + linksHtml + '</div>' +
+      '</div>';
+    }
+    body.innerHTML = html || '<p class="hint">Пока нет подробностей</p>';
+    sheet.hidden = false;
+  }
+
+  function closeSponsorSheet() {
+    var sheet = document.getElementById('sponsorSheet');
+    if (sheet) sheet.hidden = true;
+  }
+
   // MARK: - Data and boot
 
   function fetchJson(path, fallback) {
@@ -3049,6 +3101,14 @@
     if (mosqueSheet) {
       mosqueSheet.addEventListener('click', function (event) {
         if (event.target === mosqueSheet) closeMosqueSheet();
+      });
+    }
+    var closeSponsor = document.getElementById('closeSponsorSheet');
+    if (closeSponsor) closeSponsor.addEventListener('click', closeSponsorSheet);
+    var sponsorSheet = document.getElementById('sponsorSheet');
+    if (sponsorSheet) {
+      sponsorSheet.addEventListener('click', function (event) {
+        if (event.target === sponsorSheet) closeSponsorSheet();
       });
     }
     var addMosqueBtn = document.getElementById('addMosqueBtn');
