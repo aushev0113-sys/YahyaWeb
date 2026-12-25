@@ -186,10 +186,35 @@
     } catch (e) {}
   }
 
+  function defaultHadithSlots() {
+    return [
+      { hour: 10, minute: 0 },
+      { hour: 14, minute: 30 },
+      { hour: 19, minute: 30 }
+    ];
+  }
+
+  function normalizeHadithSlots(value) {
+    if (!Array.isArray(value)) return defaultHadithSlots();
+    var result = [];
+    for (var i = 0; i < value.length; i++) {
+      var item = value[i];
+      if (!item || typeof item !== 'object') continue;
+      var hour = Number(item.hour);
+      var minute = Number(item.minute);
+      if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+        result.push({ hour: Math.floor(hour), minute: Math.floor(minute) });
+      }
+    }
+    return result;
+  }
+
   var state = {
     cityId: storeGet('city', 'nazran'),
     method: storeGet('method', 1),
     notifications: storeGet('notifications', false),
+    hadithSlots: normalizeHadithSlots(storeGet('hadithSlots', null)),
+    hadithNotifFavOnly: storeGet('hadithNotifFavOnly', false),
     tab: 'prayer',
     prevTab: 'prayer',
     schedule: [],
@@ -1641,6 +1666,18 @@
       methodRows += '<button type="button" class="radio-row' + (selected ? ' selected' : '') + '" data-method="' + METHODS[i].id + '">' +
         '<span>' + esc(METHODS[i].name) + '</span>' + (selected ? '<span>✓</span>' : '') + '</button>';
     }
+    var slots = normalizeHadithSlots(state.hadithSlots);
+    var slotsRows = '';
+    for (var s = 0; s < slots.length; s++) {
+      slotsRows +=
+        '<div class="settings-row">' +
+          '<input type="time" class="time-input" data-slot-index="' + s + '" value="' + pad2(slots[s].hour) + ':' + pad2(slots[s].minute) + '" aria-label="Время хадиса">' +
+          '<button type="button" class="icon-btn plain" data-slot-remove="' + s + '" aria-label="Убрать время">✕</button>' +
+        '</div>';
+    }
+    if (!slotsRows) {
+      slotsRows = '<p class="hint" style="padding:4px">Время напоминаний не выбрано</p>';
+    }
     root.innerHTML =
       '<button type="button" class="back-btn" id="settingsBack">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -1662,13 +1699,20 @@
         '<p class="eyebrow">Уведомления</p>' +
         '<div class="settings-group">' +
           '<div class="settings-row">' +
-            '<span>Намаз в момент начала</span>' +
-            '<button type="button" class="switch' + (notifOn ? ' on' : '') + '" id="notifToggle" aria-label="Уведомления о намазе"></button>' +
+            '<span>Уведомления</span>' +
+            '<button type="button" class="switch' + (notifOn ? ' on' : '') + '" id="notifToggle" aria-label="Уведомления"></button>' +
           '</div>' +
+        '</div>' +
+        '<p class="eyebrow" style="margin-top:16px">Хадисы дня</p>' +
+        '<div class="settings-group">' + slotsRows + '</div>' +
+        '<button type="button" class="btn small" id="addHadithSlotBtn" style="margin-top:10px">+ Добавить время</button>' +
+        '<div class="settings-row" style="margin-top:10px">' +
+          '<span>Только избранные хадисы</span>' +
+          '<button type="button" class="switch' + (state.hadithNotifFavOnly ? ' on' : '') + '" id="hadithFavToggle" aria-label="Только избранные хадисы"></button>' +
         '</div>' +
         '<p class="hint" style="margin-top:8px">' +
           (canNotify
-            ? 'Уведомления приходят, пока сайт открыт или добавлен на экран «Домой»: время намаза и каждую пятницу в 13:00 — «Пусть Аллах примет ваш намаз!».'
+            ? 'Уведомления приходят, пока сайт открыт или добавлен на экран «Домой»: время намаза, хадисы в выбранное время и каждую пятницу в 13:00 — «Пусть Аллах примет ваш намаз!».'
             : 'Этот браузер не поддерживает уведомления.') +
         '</p>' +
       '</div>' +
@@ -1711,6 +1755,67 @@
     }
     var notifToggle = document.getElementById('notifToggle');
     if (notifToggle) notifToggle.addEventListener('click', toggleNotifications);
+    var timeInputs = root.querySelectorAll('[data-slot-index]');
+    for (var t = 0; t < timeInputs.length; t++) {
+      timeInputs[t].addEventListener('change', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-slot-index'));
+        var value = event.currentTarget.value || '';
+        var parts = value.split(':');
+        if (parts.length !== 2) return;
+        var hour = Number(parts[0]);
+        var minute = Number(parts[1]);
+        if (isNaN(hour) || isNaN(minute)) return;
+        var current = normalizeHadithSlots(state.hadithSlots);
+        if (!current[index]) return;
+        current[index] = { hour: hour, minute: minute };
+        state.hadithSlots = current;
+        storeSet('hadithSlots', current);
+        scheduleNotifications();
+      });
+    }
+    var removeButtons = root.querySelectorAll('[data-slot-remove]');
+    for (var r = 0; r < removeButtons.length; r++) {
+      removeButtons[r].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-slot-remove'));
+        var current = normalizeHadithSlots(state.hadithSlots);
+        current.splice(index, 1);
+        state.hadithSlots = current;
+        storeSet('hadithSlots', current);
+        scheduleNotifications();
+        render();
+      });
+    }
+    var addSlot = document.getElementById('addHadithSlotBtn');
+    if (addSlot) {
+      addSlot.addEventListener('click', function () {
+        var current = normalizeHadithSlots(state.hadithSlots);
+        var used = {};
+        for (var j = 0; j < current.length; j++) {
+          used[current[j].hour * 60 + current[j].minute] = true;
+        }
+        var free = 12 * 60;
+        for (var hour = 0; hour < 24; hour++) {
+          if (!used[hour * 60]) {
+            free = hour * 60;
+            break;
+          }
+        }
+        current.push({ hour: Math.floor(free / 60), minute: free % 60 });
+        state.hadithSlots = current;
+        storeSet('hadithSlots', current);
+        scheduleNotifications();
+        render();
+      });
+    }
+    var hadithFavToggle = document.getElementById('hadithFavToggle');
+    if (hadithFavToggle) {
+      hadithFavToggle.addEventListener('click', function () {
+        state.hadithNotifFavOnly = !state.hadithNotifFavOnly;
+        storeSet('hadithNotifFavOnly', state.hadithNotifFavOnly);
+        scheduleNotifications();
+        render();
+      });
+    }
   }
 
   function clearNotificationTimers() {
@@ -1763,6 +1868,66 @@
         scheduleNotifications();
       }, fridayDelay);
       notificationTimers.push(fridayTimer);
+    }
+
+    scheduleHadithNotifications(now);
+  }
+
+  function scheduleHadithNotifications(now) {
+    var slots = normalizeHadithSlots(state.hadithSlots);
+    if (!slots.length || !state.hadiths.length) return;
+    var pool = state.hadiths.slice();
+    if (state.hadithNotifFavOnly) {
+      var favs = getHadithFavs();
+      var chosen = state.hadiths.filter(function (item) {
+        return favs.indexOf(item) !== -1;
+      });
+      if (chosen.length) pool = chosen;
+    }
+    if (!pool.length) return;
+    var sorted = slots.slice().sort(function (a, b) {
+      return (a.hour * 60 + a.minute) - (b.hour * 60 + b.minute);
+    });
+    var base = new Date(now);
+    var startOfYear = new Date(base.getFullYear(), 0, 0);
+    var dayNumber = Math.floor((base.getTime() - startOfYear.getTime()) / 86400000) || 1;
+    var index = (dayNumber * sorted.length) % pool.length;
+    for (var dayOffset = 0; dayOffset < 2; dayOffset++) {
+      for (var s = 0; s < sorted.length; s++) {
+        var slot = sorted[s];
+        var when = new Date(
+          base.getFullYear(),
+          base.getMonth(),
+          base.getDate() + dayOffset,
+          slot.hour,
+          slot.minute,
+          0,
+          0
+        );
+        if (when.getTime() <= now) {
+          index += 1;
+          continue;
+        }
+        var delay = when.getTime() - now;
+        if (delay > 2140000000) {
+          index += 1;
+          continue;
+        }
+        var text = pool[index % pool.length];
+        index += 1;
+        (function (hadithText, wait) {
+          var timer = setTimeout(function () {
+            try {
+              new Notification('Хадис из «Сахих аль-Бухари»', {
+                body: hadithText,
+                icon: 'assets/logo.png'
+              });
+            } catch (e) {}
+            scheduleNotifications();
+          }, wait);
+          notificationTimers.push(timer);
+        })(text, delay);
+      }
     }
   }
 

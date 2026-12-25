@@ -903,6 +903,18 @@ body {
   font-weight: 600;
 }
 
+.time-input {
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  color-scheme: dark;
+  padding: 0;
+  min-width: 90px;
+}
+
 .switch {
   position: relative;
   width: 50px;
