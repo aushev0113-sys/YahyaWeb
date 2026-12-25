@@ -165,7 +165,7 @@
       name: 'Zeytun',
       links: [
         { title: 'Instagram', url: 'https://www.instagram.com/zeytun_ing?bqrl=MXQ5Zno5cXluZXpmOA==' },
-        { title: 'WhatsApp', url: 'https://wa.me/9060033000' }
+        { title: 'WhatsApp', url: 'https://wa.me/79019198008' }
       ]
     }
   ];
@@ -2200,7 +2200,7 @@
         sponsorsHtml +
         '<p class="hint" style="margin-top:10px">Хотите стать спонсором? Напишите нам в ' +
           '<a href="https://ig.me/m/yahya.namaz.app" target="_blank" rel="noopener">Instagram</a> или ' +
-          '<a href="https://wa.me/9060033000" target="_blank" rel="noopener">WhatsApp</a>.</p>' +
+          '<a href="https://wa.me/79019198008" target="_blank" rel="noopener">WhatsApp</a>.</p>' +
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">О приложении</p>' +
