@@ -231,7 +231,8 @@
     ticker: 0,
     compassBound: false,
     mosquesShared: storeGet('mosquesShared', []),
-    mosquesFetched: false
+    mosquesFetched: false,
+    mosquesFetching: false
   };
 
   var notificationTimers = [];
@@ -610,8 +611,8 @@
   }
 
   function refreshMosquesShared() {
-    if (state.mosquesFetched) return Promise.resolve(false);
-    state.mosquesFetched = true;
+    if (state.mosquesFetched || state.mosquesFetching) return Promise.resolve(false);
+    state.mosquesFetching = true;
     function attempt(index) {
       if (index >= MOSQUE_API_URLS.length) return Promise.resolve(false);
       var controller = new AbortController();
@@ -636,6 +637,7 @@
             });
           }
           state.mosquesShared = clean;
+          state.mosquesFetched = true;
           storeSet('mosquesShared', clean);
           return true;
         })
@@ -644,7 +646,10 @@
           return attempt(index + 1);
         });
     }
-    return attempt(0);
+    return attempt(0).then(function (result) {
+      state.mosquesFetching = false;
+      return result;
+    });
   }
 
   function submitMosque(city, name, address) {
