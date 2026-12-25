@@ -59,6 +59,95 @@
     return METHODS[0];
   }
 
+  var MOSQUES_BY_CITY = {
+    nazran: [
+      { name: 'Центральная соборная мечеть им. Магомед-Басира Оздоева', address: 'Ингушская ул., 18' },
+      { name: 'Соборная мечеть им. Дени-Шейха Арсанова', address: 'Центральный административный округ' },
+      { name: 'Соборная мечеть', address: 'ул. Д. Могушкова, 37' },
+      { name: 'Мечеть им. Магомеда Хаджи Костоева', address: 'ул. 1-я линия' },
+      { name: 'Мечеть', address: 'ул. Магистральная, 3а' }
+    ],
+    magas: [
+      { name: 'Соборная мечеть «Сердце Кавказа»', address: 'ул. Мочко Базоркина, 10а (21-й микрорайон)' },
+      { name: 'Мечеть', address: 'ул. Кайсына Кулиева, 11' }
+    ],
+    karabulak: [
+      { name: 'Центральная мечеть', address: 'ул. Зязикова, 38А' },
+      { name: 'Мечеть им. Магомеда-хаджи Тимурзиева', address: '1-й микрорайон' },
+      { name: 'Мечеть', address: 'ул. Х. Сампиева, 1А' },
+      { name: 'Мечеть', address: 'ул. Градусова, 179А' },
+      { name: 'Мечеть', address: 'ул. Саида Чахкиева, 5' }
+    ],
+    sunzha: [
+      { name: 'Центральная мечеть', address: 'ул. Дружбы, 1А' },
+      { name: 'Мечеть им. Кунта-Хаджи Кишиева', address: 'ул. Победы' },
+      { name: 'Мечеть', address: '2-й Зелёный пер., 9' },
+      { name: 'Мечеть', address: 'ул. Горбачёва, 14' },
+      { name: 'Мечеть', address: 'ул. Суворова, 48' }
+    ],
+    malgobek: [
+      { name: 'Центральная соборная мечеть им. Пророка Мухаммада', address: 'ул. Коригова, 06' },
+      { name: 'Мечеть', address: 'Гвардейская ул.' },
+      { name: 'Мечеть', address: 'ул. Нурадилова, 78' },
+      { name: 'Мечеть', address: 'ул. М.А. Оздоева, 46Г' }
+    ],
+    grozny: [
+      { name: 'Мечеть «Сердце Чечни» им. Ахмата Кадырова', address: 'проспект Хусейна Исаева, 90' },
+      { name: 'Мечеть им. Дени-шейха Арсанова', address: 'Таманская ул., пос. Черноречье' },
+      { name: 'Мечеть', address: 'ул. Жуковского, 14' },
+      { name: 'Мечеть', address: 'Краснофлотская ул., 1а' },
+      { name: 'Мечеть', address: 'Одесская ул., 61' }
+    ],
+    makhachkala: [
+      { name: 'Центральная Джума-мечеть', address: 'проспект Имама Шамиля, 31А' }
+    ],
+    nalchik: [
+      { name: 'Республиканская соборная мечеть', address: 'проспект Шогенцукова, 41' }
+    ],
+    vladikavkaz: [
+      { name: 'Суннитская мечеть (мечеть Мухтарова)', address: 'ул. Коцоева, 62' }
+    ],
+    moscow: [
+      { name: 'Московская соборная мечеть', address: 'Выползов пер., 7' },
+      { name: 'Историческая мечеть', address: 'Большая Татарская ул., 28, стр. 2' },
+      { name: 'Мемориальная мечеть на Поклонной горе', address: 'Минская ул., 2Б' },
+      { name: 'Мечеть «Ярдям»', address: 'ул. Хачатуряна, 8, к. 2' },
+      { name: 'Мечеть «Аль-Кяусар»', address: 'ул. Ясеневая, 48' }
+    ],
+    spb: [
+      { name: 'Санкт-Петербургская соборная мечеть', address: 'Кронверкский проспект, 7' }
+    ],
+    kazan: [
+      { name: 'Мечеть Кул-Шариф', address: 'территория Кремля, 13' },
+      { name: 'Мечеть Аль-Марджани', address: 'ул. Каюма Насыри, 17' },
+      { name: 'Закабанная мечеть', address: 'ул. Хади Такташа, 26' },
+      { name: 'Апанаевская мечеть', address: 'ул. Каюма Насыри, 27/29' },
+      { name: 'Азимовская мечеть', address: 'ул. Фаткуллина, 15' },
+      { name: 'Мечеть «Ярдэм»', address: 'ул. Серова, 4а' },
+      { name: 'Мечеть «Гаиля»', address: 'ул. Джаудата Файзи, 2' }
+    ],
+    ufa: [
+      { name: 'Мечеть-медресе «Ляля-Тюльпан»', address: 'ул. Комарова, 5' }
+    ],
+    ekaterinburg: [
+      { name: 'Соборная мечеть «Мавлид»', address: 'Воронежский пер., 34' }
+    ],
+    novosibirsk: [
+      { name: 'Соборная мечеть', address: 'ул. Красина, 58/1' }
+    ],
+    tyumen: [
+      { name: 'Тюменская соборная мечеть им. Умара ибн аль-Хаттаба', address: 'ул. Жданова, 9' }
+    ]
+  };
+
+  var MOSQUE_API_URLS = [
+    'https://adamstats.freemilk.app/api/mosques',
+    'https://adamstats-brrk--preview.freemilk.app/api/mosques'
+  ];
+
+  var BEZLIKIE_URL = 'https://m.bezlikie.com/app/1XvLoSMKHG5uv2Wf7';
+  var BEZLIKIE_FALLBACK_URL = 'http://bezlikie.com/?utm_source=ig&utm_medium=social&utm_content=link_in_bio';
+
   var KAABA = { lat: 21.4225, lon: 39.8262 };
   var RING_RADIUS = 96;
   var RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -75,6 +164,10 @@
     share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     heartFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5Z" fill="currentColor"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></svg>',
+    story: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3.5" width="10" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v6m0 0-2.2-2.2M12 14.5l2.2-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5.5c0 4.6-3 8-7 9.5-4-1.5-7-4.9-7-9.5V6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.5 9.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     crescent: '<svg class="crescent" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.7 6.7 0 0 0 9.7 9.7Z" fill="currentColor"/></svg>'
   };
 
@@ -111,7 +204,9 @@
     tasbih: storeGet('tasbih', { count: 0, target: 33 }),
     heading: null,
     ticker: 0,
-    compassBound: false
+    compassBound: false,
+    mosquesShared: storeGet('mosquesShared', []),
+    mosquesFetched: false
   };
 
   var notificationTimers = [];
@@ -402,6 +497,499 @@
     return ((Math.atan2(y, x) / rad) + 360) % 360;
   }
 
+  // MARK: - Mosques
+
+  function mosqueKey(mosque) {
+    return String(mosque.name || '') + '|' + String(mosque.address || '');
+  }
+
+  function customMosques(cityId) {
+    var list = storeGet('customMosques_' + cityId, []);
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (m) { return m && m.name; }).map(function (m) {
+      return { name: String(m.name), address: String(m.address || ''), city: String(m.city || '') };
+    });
+  }
+
+  function saveCustomMosques(cityId, list) {
+    storeSet('customMosques_' + cityId, list);
+  }
+
+  function allMosques(city) {
+    var result = [];
+    var seen = {};
+    function add(item) {
+      if (!item || !item.name) return;
+      var key = mosqueKey(item).toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      result.push({
+        name: String(item.name),
+        address: String(item.address || ''),
+        city: String(item.city || '')
+      });
+    }
+    var builtIn = MOSQUES_BY_CITY[city.id] || [];
+    for (var i = 0; i < builtIn.length; i++) add(builtIn[i]);
+    var sharedList = Array.isArray(state.mosquesShared) ? state.mosquesShared : [];
+    for (var s = 0; s < sharedList.length; s++) add(sharedList[s]);
+    var custom = customMosques(city.id);
+    for (var c = 0; c < custom.length; c++) add(custom[c]);
+    result.sort(function (a, b) {
+      var ca = (a.city || city.name).toLowerCase();
+      var cb = (b.city || city.name).toLowerCase();
+      if (ca < cb) return -1;
+      if (ca > cb) return 1;
+      var na = a.name.toLowerCase();
+      var nb = b.name.toLowerCase();
+      if (na < nb) return -1;
+      if (na > nb) return 1;
+      return 0;
+    });
+    return result;
+  }
+
+  function selectedMosque(city, mosques) {
+    if (!mosques.length) return null;
+    var key = storeGet('mosque_' + city.id, '');
+    if (key) {
+      for (var i = 0; i < mosques.length; i++) {
+        if (mosqueKey(mosques[i]) === key) return mosques[i];
+      }
+    }
+    return mosques[0];
+  }
+
+  function refreshMosquesShared() {
+    if (state.mosquesFetched) return Promise.resolve(false);
+    state.mosquesFetched = true;
+    function attempt(index) {
+      if (index >= MOSQUE_API_URLS.length) return Promise.resolve(false);
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 7000);
+      return fetch(MOSQUE_API_URLS[index], { signal: controller.signal })
+        .then(function (res) {
+          if (!res.ok) throw new Error('bad status');
+          return res.json();
+        })
+        .then(function (json) {
+          clearTimeout(timer);
+          var list = json && Array.isArray(json.mosques) ? json.mosques : null;
+          if (!list) throw new Error('no mosques');
+          var clean = [];
+          for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            if (!item || !item.name) continue;
+            clean.push({
+              name: String(item.name),
+              address: String(item.address || ''),
+              city: String(item.city || '')
+            });
+          }
+          state.mosquesShared = clean;
+          storeSet('mosquesShared', clean);
+          return true;
+        })
+        .catch(function () {
+          clearTimeout(timer);
+          return attempt(index + 1);
+        });
+    }
+    return attempt(0);
+  }
+
+  function submitMosque(city, name, address) {
+    if (String(city).length < 2 || String(name).length < 2) return;
+    var payload = JSON.stringify({ city: city, name: name, address: address });
+    function attempt(index) {
+      if (index >= MOSQUE_API_URLS.length) return;
+      fetch(MOSQUE_API_URLS[index], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload
+      }).then(function (res) {
+        if (!res.ok) throw new Error('bad status');
+      }).catch(function () {
+        attempt(index + 1);
+      });
+    }
+    attempt(0);
+  }
+
+  // MARK: - Audio
+
+  var audioState = { el: null, urls: [], index: 0, onFail: null, activeKey: '' };
+
+  function pad3(n) {
+    return String(n).padStart(3, '0');
+  }
+
+  function quranAyahUrls(source) {
+    var text = String(source || '');
+    if (!/Коран|Аят/i.test(text)) return [];
+    var match = text.match(/(\d{1,3})\s*:\s*(\d{1,3})(?:\s*[–\-—]\s*(\d{1,3}))?/);
+    if (!match) return [];
+    var surah = Number(match[1]);
+    var first = Number(match[2]);
+    var last = match[3] ? Number(match[3]) : first;
+    if (surah < 1 || surah > 114 || first < 1 || first > 286) return [];
+    var end = last >= first && last <= 286 ? last : first;
+    end = Math.min(end, first + 10);
+    var urls = [];
+    for (var ayah = first; ayah <= end; ayah++) {
+      urls.push('https://everyayah.com/data/Alafasy_128kbps/' + pad3(surah) + pad3(ayah) + '.mp3');
+    }
+    return urls;
+  }
+
+  function updateAudioButtons() {
+    var buttons = document.querySelectorAll('[data-listen]');
+    for (var i = 0; i < buttons.length; i++) {
+      var active = buttons[i].getAttribute('data-listen') === audioState.activeKey;
+      var label = buttons[i].querySelector('span');
+      if (label) label.textContent = active ? 'Стоп' : 'Слушать';
+      buttons[i].classList.toggle('active', active);
+    }
+  }
+
+  function stopAudio() {
+    if (audioState.el) {
+      try {
+        audioState.el.pause();
+      } catch (e) {}
+      audioState.el.onended = null;
+      audioState.el.onerror = null;
+      audioState.el = null;
+    }
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (e) {}
+    }
+    audioState.activeKey = '';
+    audioState.urls = [];
+    audioState.index = 0;
+    audioState.onFail = null;
+    updateAudioButtons();
+  }
+
+  function playNextAudio() {
+    var urls = audioState.urls;
+    if (!audioState.activeKey || audioState.index >= urls.length) {
+      stopAudio();
+      return;
+    }
+    var attemptIndex = audioState.index;
+    var audio = new Audio(urls[attemptIndex]);
+    audioState.el = audio;
+    audio.onended = function () {
+      if (audioState.el !== audio) return;
+      audioState.index += 1;
+      playNextAudio();
+    };
+    function failed() {
+      if (audioState.el !== audio) return;
+      var callback = audioState.onFail;
+      stopAudio();
+      if (callback && attemptIndex === 0) callback();
+    }
+    audio.onerror = failed;
+    audio.play().catch(failed);
+  }
+
+  function playAudioQueue(key, urls, onFail) {
+    stopAudio();
+    audioState.activeKey = key;
+    audioState.urls = urls;
+    audioState.index = 0;
+    audioState.onFail = onFail;
+    updateAudioButtons();
+    playNextAudio();
+  }
+
+  function speakText(key, text) {
+    if (!('speechSynthesis' in window) || !text) {
+      stopAudio();
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      var utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'ru-RU';
+      utterance.rate = 0.93;
+      utterance.pitch = 0.9;
+      var voices = window.speechSynthesis.getVoices() || [];
+      var voice = null;
+      for (var i = 0; i < voices.length; i++) {
+        if (voices[i].lang && voices[i].lang.toLowerCase().indexOf('ru') === 0) {
+          if (/yuri|dmitr|pavel|maxim|mуж|male/i.test(voices[i].name || '')) {
+            voice = voices[i];
+            break;
+          }
+          if (!voice) voice = voices[i];
+        }
+      }
+      if (voice) utterance.voice = voice;
+      utterance.onend = function () {
+        if (audioState.activeKey === key) stopAudio();
+      };
+      utterance.onerror = function () {
+        if (audioState.activeKey === key) stopAudio();
+      };
+      audioState.activeKey = key;
+      updateAudioButtons();
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {
+      stopAudio();
+    }
+  }
+
+  function findDua(id) {
+    for (var i = 0; i < state.duas.length; i++) {
+      if (state.duas[i] && state.duas[i].id === id) return state.duas[i];
+    }
+    return null;
+  }
+
+  function listenButton(key) {
+    return '<button type="button" class="btn small" data-listen="' + esc(key) + '">' + ICONS.play + '<span>Слушать</span></button>';
+  }
+
+  function bindListenButtons(container) {
+    if (!container) return;
+    var buttons = container.querySelectorAll('[data-listen]');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener('click', function (event) {
+        handleListenClick(event.currentTarget.getAttribute('data-listen'));
+      });
+    }
+    updateAudioButtons();
+  }
+
+  function handleListenClick(key) {
+    if (audioState.activeKey === key) {
+      stopAudio();
+      return;
+    }
+    stopAudio();
+    if (key.indexOf('dua:') === 0) {
+      var dua = findDua(key.slice(4));
+      if (!dua) return;
+      var text = dua.translation || dua.transcription || '';
+      var urls = quranAyahUrls(dua.source);
+      if (urls.length) {
+        playAudioQueue(key, urls, function () { speakText(key, text); });
+      } else {
+        speakText(key, text);
+      }
+      return;
+    }
+    if (key.indexOf('hadith:') === 0) {
+      var index = Number(key.slice(7));
+      var hadith = state.hadiths[index];
+      if (!hadith) return;
+      var extra = state.extras[index];
+      var source = (extra ? extra.note + ' ' : '') + hadithSource(hadith);
+      var spoken = hadith + (extra ? ' ' + extra.transcription : '');
+      var ayahUrls = quranAyahUrls(source);
+      if (ayahUrls.length) {
+        playAudioQueue(key, ayahUrls, function () { speakText(key, spoken); });
+      } else {
+        speakText(key, spoken);
+      }
+    }
+  }
+
+  // MARK: - Story cards
+
+  function loadLogoImage() {
+    if (loadLogoImage.cache) return Promise.resolve(loadLogoImage.cache);
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        loadLogoImage.cache = img;
+        resolve(img);
+      };
+      img.onerror = function () { resolve(null); };
+      img.src = 'assets/logo.png';
+    });
+  }
+
+  function canvasRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function wrapLines(ctx, text, maxWidth) {
+    var words = String(text || '').split(/\s+/).filter(Boolean);
+    var lines = [];
+    var line = '';
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = words[i];
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function createStoryCanvas(kind, item) {
+    return loadLogoImage().then(function (logo) {
+      var canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      var ctx = canvas.getContext('2d');
+      var gradient = ctx.createLinearGradient(0, 0, 0, 1920);
+      gradient.addColorStop(0, '#184a36');
+      gradient.addColorStop(1, '#051510');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, 1080, 1920);
+
+      ctx.strokeStyle = 'rgba(233,195,117,0.35)';
+      ctx.lineWidth = 3;
+      canvasRoundRect(ctx, 46, 46, 988, 1828, 44);
+      ctx.stroke();
+
+      if (logo) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(540, 240, 96, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(logo, 444, 144, 192, 192);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(233,195,117,0.6)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(540, 240, 96, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(233,195,117,0.85)';
+      ctx.font = '600 24px -apple-system, "SF Pro Text", Arial, sans-serif';
+      ctx.fillText('МУСУЛЬМАНСКИЙ ПОМОЩНИК', 540, 392);
+
+      var sans = '-apple-system, "SF Pro Text", Arial, sans-serif';
+      var blocks = [];
+      if (kind === 'dua') {
+        if (item.arabic) blocks.push({ text: item.arabic, font: '600 50px "Geeza Pro", "Noto Naskh Arabic", serif', color: '#ffffff', lineHeight: 84, gap: 0, rtl: true });
+        if (item.transcription) blocks.push({ text: item.transcription, font: 'italic 500 30px ' + sans, color: '#e9c375', lineHeight: 44, gap: 22 });
+        if (item.translation) blocks.push({ text: item.translation, font: '500 38px ' + sans, color: '#f4f1ea', lineHeight: 56, gap: 22 });
+        if (item.source) blocks.push({ text: item.source, font: '600 28px ' + sans, color: '#e9c375', lineHeight: 40, gap: 30 });
+      } else {
+        var extra = state.extras[item.index];
+        if (extra) {
+          if (extra.arabic) blocks.push({ text: extra.arabic, font: '600 46px "Geeza Pro", "Noto Naskh Arabic", serif', color: '#ffffff', lineHeight: 78, gap: 0, rtl: true });
+          if (extra.transcription) blocks.push({ text: extra.transcription, font: 'italic 500 28px ' + sans, color: '#e9c375', lineHeight: 42, gap: 18 });
+          blocks.push({ text: item.text, font: '500 40px ' + sans, color: '#f4f1ea', lineHeight: 60, gap: 22 });
+        } else {
+          blocks.push({ text: item.text, font: '500 42px ' + sans, color: '#f4f1ea', lineHeight: 64, gap: 0 });
+        }
+        blocks.push({ text: hadithSource(item.text), font: '600 28px ' + sans, color: '#e9c375', lineHeight: 40, gap: 30 });
+      }
+
+      var maxWidth = 860;
+      var prepared = [];
+      var totalHeight = 0;
+      for (var b = 0; b < blocks.length; b++) {
+        var block = blocks[b];
+        ctx.font = block.font;
+        var lines = wrapLines(ctx, block.text, maxWidth);
+        prepared.push({ block: block, lines: lines });
+        totalHeight += block.gap + lines.length * block.lineHeight;
+      }
+      var top = 450;
+      var bottom = 1740;
+      var startY = top + Math.max(0, (bottom - top - totalHeight) / 2);
+      var y = startY;
+      for (var p = 0; p < prepared.length; p++) {
+        var entry = prepared[p];
+        var blk = entry.block;
+        if (p > 0) y += blk.gap;
+        ctx.font = blk.font;
+        ctx.fillStyle = blk.color;
+        ctx.direction = blk.rtl ? 'rtl' : 'ltr';
+        for (var l = 0; l < entry.lines.length; l++) {
+          ctx.fillText(entry.lines[l], 540, y + blk.lineHeight / 2);
+          y += blk.lineHeight;
+        }
+        ctx.direction = 'ltr';
+      }
+
+      ctx.fillStyle = 'rgba(233,195,117,0.9)';
+      ctx.font = '700 30px -apple-system, "SF Pro Text", Arial, sans-serif';
+      ctx.fillText('@yahya.namaz.app', 540, 1782);
+      ctx.fillStyle = 'rgba(244,241,234,0.55)';
+      ctx.font = '500 22px -apple-system, "SF Pro Text", Arial, sans-serif';
+      ctx.fillText('Яхья · намаз, кибла, дуа', 540, 1822);
+      return canvas;
+    });
+  }
+
+  function saveStory(canvas) {
+    try {
+      var link = document.createElement('a');
+      link.download = 'yahya-story.png';
+      link.href = canvas.toDataURL('image/png');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      toast('Картинка готова — сохраните или выложите в сторис');
+    } catch (e) {
+      toast('Не удалось сохранить картинку');
+    }
+  }
+
+  function sendStory(canvas, blob) {
+    var file = null;
+    if (blob && typeof File !== 'undefined') {
+      try {
+        file = new File([blob], 'yahya-story.png', { type: 'image/png' });
+      } catch (e) {
+        file = null;
+      }
+    }
+    if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Яхья' }).catch(function (error) {
+        if (error && error.name === 'AbortError') return;
+        saveStory(canvas);
+      });
+      return;
+    }
+    saveStory(canvas);
+  }
+
+  function shareStory(kind, item) {
+    createStoryCanvas(kind, item).then(function (canvas) {
+      if (!canvas) {
+        toast('Не удалось создать картинку');
+        return;
+      }
+      if (canvas.toBlob) {
+        canvas.toBlob(function (blob) {
+          sendStory(canvas, blob);
+        }, 'image/png');
+      } else {
+        sendStory(canvas, null);
+      }
+    });
+  }
+
   // MARK: - Views
 
   function render() {
@@ -454,9 +1042,10 @@
         '</span><span class="clock">' + cityClock(city, prayer.date) + '</span></div>';
     }
     var hadith = hadithOfDay();
+    var hadithIndex = state.hadiths.indexOf(hadith);
     var favs = getHadithFavs();
     var isFav = favs.indexOf(hadith) !== -1;
-    var extra = state.extras[state.hadiths.indexOf(hadith)];
+    var extra = state.extras[hadithIndex];
     var arabicBlock = '';
     if (extra) {
       arabicBlock = '<p class="arabic">' + esc(extra.arabic) + '</p>' +
@@ -492,15 +1081,17 @@
         '<p class="card-text">' + esc(hadith) + '</p>' +
         '<p class="card-source">' + esc(hadithSource(hadith)) + '</p>' +
         '<div class="card-actions">' +
-          '<button type="button" class="btn small" id="homeShare">' + ICONS.share + '<span>Поделиться</span></button>' +
+          listenButton('hadith:' + hadithIndex) +
+          '<button type="button" class="btn small" id="homeShare">' + ICONS.story + '<span>Поделиться</span></button>' +
           '<button type="button" class="icon-btn favorite-btn' + (isFav ? ' active' : '') + '" id="homeFav" aria-label="В избранное">' + (isFav ? ICONS.heartFill : ICONS.heart) + '</button>' +
         '</div>' +
       '</div>' : '');
 
+    bindListenButtons(root);
     var shareBtn = document.getElementById('homeShare');
     if (shareBtn) {
       shareBtn.addEventListener('click', function () {
-        shareText(hadith + '\n\n' + hadithSource(hadith));
+        shareStory('hadith', { text: hadith, index: hadithIndex });
       });
     }
     var favBtn = document.getElementById('homeFav');
@@ -547,6 +1138,34 @@
   function renderQibla(root) {
     var city = currentCity();
     var bearing = qiblaBearing(city);
+    var mosques = allMosques(city);
+    var selected = selectedMosque(city, mosques);
+    var mosqueBlock = '';
+    if (selected) {
+      var query = selected.address
+        ? selected.address + ', ' + (selected.city || city.name)
+        : (selected.city || city.name);
+      var route = 'https://maps.google.com/?q=' + encodeURIComponent(query);
+      mosqueBlock =
+        '<div class="card">' +
+          '<p class="eyebrow">Мечеть для маршрута</p>' +
+          '<p class="mosque-name">' + esc(selected.name) + '</p>' +
+          '<p class="mosque-addr">' + esc((selected.city || city.name) + (selected.address ? ', ' + selected.address : '')) + '</p>' +
+          '<div class="card-actions">' +
+            '<a class="btn small gold" href="' + route + '" target="_blank" rel="noopener">Маршрут</a>' +
+            '<button type="button" class="btn small" id="pickMosqueBtn">Выбрать мечеть</button>' +
+          '</div>' +
+        '</div>';
+    } else {
+      mosqueBlock =
+        '<div class="card">' +
+          '<p class="eyebrow">Мечеть для маршрута</p>' +
+          '<p class="muted" style="margin:0">Мечети для города ' + esc(city.name) + ' пока не добавлены.</p>' +
+          '<div class="card-actions">' +
+            '<button type="button" class="btn small gold" id="pickMosqueBtn">Добавить свою мечеть</button>' +
+          '</div>' +
+        '</div>';
+    }
     root.innerHTML =
       '<div class="card qibla-wrap">' +
         '<div class="compass" id="compass">' +
@@ -561,7 +1180,8 @@
         ' — ' + Math.round(bearing) + '° по часовой стрелке от севера. ' +
         'Держите телефон ровно и поворачивайтесь, пока стрелка не совпадёт с меткой сверху.</p>' +
         '<button type="button" class="btn gold" id="compassBtn">Включить компас</button>' +
-      '</div>';
+      '</div>' +
+      mosqueBlock;
     drawCompassDial();
     var button = document.getElementById('compassBtn');
     if (button) {
@@ -572,7 +1192,112 @@
         button.addEventListener('click', enableCompass);
       }
     }
+    var pickButton = document.getElementById('pickMosqueBtn');
+    if (pickButton) pickButton.addEventListener('click', openMosqueSheet);
     applyHeading();
+    refreshMosquesShared().then(function (updated) {
+      if (updated && state.tab === 'qibla') render();
+    });
+  }
+
+  function openMosqueSheet() {
+    var sheet = document.getElementById('mosqueSheet');
+    if (!sheet) return;
+    sheet.hidden = false;
+    var form = document.getElementById('mosqueAddForm');
+    if (form) form.hidden = true;
+    var addBtn = document.getElementById('addMosqueBtn');
+    if (addBtn) addBtn.hidden = false;
+    renderMosqueList();
+  }
+
+  function closeMosqueSheet() {
+    var sheet = document.getElementById('mosqueSheet');
+    if (sheet) sheet.hidden = true;
+  }
+
+  function renderMosqueList() {
+    var list = document.getElementById('mosqueList');
+    if (!list) return;
+    var city = currentCity();
+    var mosques = allMosques(city);
+    var selected = selectedMosque(city, mosques);
+    var selectedKey = selected ? mosqueKey(selected) : '';
+    var customKeys = {};
+    var custom = customMosques(city.id);
+    for (var c = 0; c < custom.length; c++) customKeys[mosqueKey(custom[c])] = true;
+    var html = '';
+    for (var i = 0; i < mosques.length; i++) {
+      var item = mosques[i];
+      var key = mosqueKey(item);
+      var address = (item.city || city.name) + (item.address ? ', ' + item.address : '');
+      html +=
+        '<div class="mosque-option' + (key === selectedKey ? ' selected' : '') + '">' +
+          '<button type="button" class="mosque-pick" data-pick-mosque="' + i + '">' +
+            '<span class="m-name">' + esc(item.name) + '</span>' +
+            '<span class="m-addr">' + esc(address) + '</span>' +
+          '</button>' +
+          (customKeys[key]
+            ? '<button type="button" class="mosque-remove" data-remove-mosque="' + i + '" aria-label="Удалить">✕</button>'
+            : '') +
+        '</div>';
+    }
+    if (!html) html = '<div class="empty">Мечетей пока нет. Добавьте свою.</div>';
+    list.innerHTML = html;
+
+    var picks = list.querySelectorAll('[data-pick-mosque]');
+    for (var p = 0; p < picks.length; p++) {
+      picks[p].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-pick-mosque'));
+        var chosen = mosques[index];
+        if (!chosen) return;
+        storeSet('mosque_' + city.id, mosqueKey(chosen));
+        closeMosqueSheet();
+        render();
+      });
+    }
+    var removes = list.querySelectorAll('[data-remove-mosque]');
+    for (var r = 0; r < removes.length; r++) {
+      removes[r].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-remove-mosque'));
+        var target = mosques[index];
+        if (!target) return;
+        var current = customMosques(city.id);
+        var next = [];
+        for (var j = 0; j < current.length; j++) {
+          if (mosqueKey(current[j]) !== mosqueKey(target)) next.push(current[j]);
+        }
+        saveCustomMosques(city.id, next);
+        if (storeGet('mosque_' + city.id, '') === mosqueKey(target)) {
+          storeSet('mosque_' + city.id, '');
+        }
+        renderMosqueList();
+        render();
+      });
+    }
+  }
+
+  function saveNewMosque() {
+    var city = currentCity();
+    var cityInput = document.getElementById('mosqueCityInput');
+    var nameInput = document.getElementById('mosqueNameInput');
+    var addrInput = document.getElementById('mosqueAddressInput');
+    var enteredCity = cityInput ? cityInput.value.trim() : '';
+    var cityText = enteredCity || city.name;
+    var name = nameInput ? nameInput.value.trim() : '';
+    var address = addrInput ? addrInput.value.trim() : '';
+    if (name.length < 2) {
+      toast('Укажите название мечети');
+      return;
+    }
+    var list = customMosques(city.id);
+    list.push({ name: name, address: address, city: cityText });
+    saveCustomMosques(city.id, list);
+    storeSet('mosque_' + city.id, name + '|' + address);
+    submitMosque(cityText, name, address);
+    closeMosqueSheet();
+    render();
+    toast('Мечеть добавлена');
   }
 
   function drawCompassDial() {
@@ -689,7 +1414,8 @@
           '<p class="card-text">' + esc(text) + '</p>' +
           '<p class="card-source">' + esc(hadithSource(text)) + '</p>' +
           '<div class="card-actions">' +
-            '<button type="button" class="btn small" data-share="' + i + '">' + ICONS.share + '<span>Поделиться</span></button>' +
+            listenButton('hadith:' + i) +
+            '<button type="button" class="btn small" data-share="' + i + '">' + ICONS.story + '<span>Поделиться</span></button>' +
             '<button type="button" class="icon-btn favorite-btn' + (fav ? ' active' : '') + '" data-fav="' + i + '" aria-label="В избранное">' + (fav ? ICONS.heartFill : ICONS.heart) + '</button>' +
           '</div>' +
         '</div>';
@@ -698,12 +1424,14 @@
       html = '<div class="empty">' + (state.hadithFavOnly ? 'В избранном пока пусто. Отметьте хадис сердечком.' : 'Ничего не найдено.') + '</div>';
     }
     list.innerHTML = html;
+    bindListenButtons(list);
     var shareButtons = list.querySelectorAll('[data-share]');
     for (var s = 0; s < shareButtons.length; s++) {
       shareButtons[s].addEventListener('click', function (event) {
         var index = Number(event.currentTarget.getAttribute('data-share'));
         var value = state.hadiths[index];
-        shareText(value + '\n\n' + hadithSource(value));
+        if (!value) return;
+        shareStory('hadith', { text: value, index: index });
       });
     }
     var favButtons = list.querySelectorAll('[data-fav]');
@@ -761,7 +1489,8 @@
           '<p class="card-text">' + esc(dua.translation || '') + '</p>' +
           (dua.source ? '<p class="card-source">' + esc(dua.source) + '</p>' : '') +
           '<div class="card-actions">' +
-            '<button type="button" class="btn small" data-dua-share="' + i + '">' + ICONS.share + '<span>Поделиться</span></button>' +
+            listenButton('dua:' + dua.id) +
+            '<button type="button" class="btn small" data-dua-share="' + i + '">' + ICONS.story + '<span>Поделиться</span></button>' +
             '<button type="button" class="icon-btn favorite-btn' + (fav ? ' active' : '') + '" data-dua-fav="' + i + '" aria-label="В избранное">' + (fav ? ICONS.heartFill : ICONS.heart) + '</button>' +
           '</div>' +
         '</div>';
@@ -770,12 +1499,14 @@
       html = '<div class="empty">' + (state.duaFavOnly ? 'В избранном пока пусто. Отметьте дуа сердечком.' : 'Ничего не найдено.') + '</div>';
     }
     list.innerHTML = html;
+    bindListenButtons(list);
     var shareButtons = list.querySelectorAll('[data-dua-share]');
     for (var s = 0; s < shareButtons.length; s++) {
       shareButtons[s].addEventListener('click', function (event) {
         var index = Number(event.currentTarget.getAttribute('data-dua-share'));
         var dua = state.duas[index];
-        shareText([dua.arabic, dua.transcription, dua.translation, dua.source].filter(Boolean).join('\n\n'));
+        if (!dua) return;
+        shareStory('dua', dua);
       });
     }
     var favButtons = list.querySelectorAll('[data-dua-fav]');
@@ -898,7 +1629,15 @@
         '<p class="eyebrow">О приложении</p>' +
         '<p class="card-text muted">Яхья — намаз, кибла, хадисы, дуа и тасбих. Веб-версия 1.0.</p>' +
         '<a class="about-link" style="margin-top:12px" href="https://github.com/aushev0113-sys/YahyaAndroidAPK/releases/latest/download/Yahya.apk" target="_blank" rel="noopener">Скачать версию для Android</a>' +
-      '</div>';
+      '</div>' +
+      '<a class="bezlikie-card" href="' + BEZLIKIE_URL + '" target="_blank" rel="noopener" style="text-decoration:none">' +
+        '<span class="bezlikie-shield">' + ICONS.shield + '</span>' +
+        '<span class="b-text">' +
+          '<span class="b-title">Помощь Безликим</span>' +
+          '<span class="b-sub">Пожертвование Безликим</span>' +
+        '</span>' +
+        '<span class="bezlikie-open">Открыть</span>' +
+      '</a>';
 
     var back = document.getElementById('settingsBack');
     if (back) {
@@ -1116,6 +1855,41 @@
     }
     var search = document.getElementById('citySearch');
     if (search) search.addEventListener('input', renderCityList);
+
+    var closeMosque = document.getElementById('closeMosqueSheet');
+    if (closeMosque) closeMosque.addEventListener('click', closeMosqueSheet);
+    var mosqueSheet = document.getElementById('mosqueSheet');
+    if (mosqueSheet) {
+      mosqueSheet.addEventListener('click', function (event) {
+        if (event.target === mosqueSheet) closeMosqueSheet();
+      });
+    }
+    var addMosqueBtn = document.getElementById('addMosqueBtn');
+    if (addMosqueBtn) {
+      addMosqueBtn.addEventListener('click', function () {
+        var form = document.getElementById('mosqueAddForm');
+        var cityInput = document.getElementById('mosqueCityInput');
+        var nameInput = document.getElementById('mosqueNameInput');
+        var addrInput = document.getElementById('mosqueAddressInput');
+        if (form) form.hidden = false;
+        addMosqueBtn.hidden = true;
+        if (cityInput) cityInput.value = currentCity().name;
+        if (nameInput) nameInput.value = '';
+        if (addrInput) addrInput.value = '';
+        if (nameInput) nameInput.focus();
+      });
+    }
+    var cancelMosque = document.getElementById('cancelMosqueBtn');
+    if (cancelMosque) {
+      cancelMosque.addEventListener('click', function () {
+        var form = document.getElementById('mosqueAddForm');
+        if (form) form.hidden = true;
+        var addBtn = document.getElementById('addMosqueBtn');
+        if (addBtn) addBtn.hidden = false;
+      });
+    }
+    var saveMosque = document.getElementById('saveMosqueBtn');
+    if (saveMosque) saveMosque.addEventListener('click', saveNewMosque);
 
     state.ticker = setInterval(updateCountdown, 1000);
   }

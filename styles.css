@@ -350,8 +350,14 @@ body {
 .card-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
+}
+
+.btn.active {
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
 .favorite-btn {
@@ -680,6 +686,146 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.sheet-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mosque-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid transparent;
+}
+
+.mosque-option.selected {
+  background: var(--gold-soft);
+  border-color: rgba(233, 195, 117, 0.4);
+}
+
+.mosque-pick {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.mosque-option.selected .mosque-pick .m-name {
+  color: var(--gold);
+}
+
+.mosque-pick .m-name {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mosque-pick .m-addr {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.mosque-remove {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 6px;
+}
+
+.mosque-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.mosque-addr {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.bezlikie-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #0a0f0c;
+  border: 1px solid rgba(0, 230, 118, 0.28);
+}
+
+.bezlikie-card .b-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.bezlikie-card .b-title {
+  display: block;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.bezlikie-card .b-sub {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.bezlikie-shield {
+  color: #00e676;
+  display: flex;
+  flex: none;
+}
+
+.bezlikie-shield svg {
+  width: 26px;
+  height: 26px;
+}
+
+.bezlikie-open {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: #00e676;
+  color: #04140a;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.bezlikie-open svg {
+  width: 15px;
+  height: 15px;
 }
 
 .city-option {

@@ -72,6 +72,30 @@
     </div>
   </div>
 
+  <div id="mosqueSheet" class="sheet-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true">
+      <div class="sheet-head">
+        <h2>Выберите мечеть</h2>
+        <button type="button" class="icon-btn" id="closeMosqueSheet" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <div id="mosqueList" class="city-list"></div>
+        <div id="mosqueAddForm" class="form-stack" hidden>
+          <input id="mosqueCityInput" class="search-input" type="text" placeholder="Город или село" autocomplete="off">
+          <input id="mosqueNameInput" class="search-input" type="text" placeholder="Название мечети" autocomplete="off">
+          <input id="mosqueAddressInput" class="search-input" type="text" placeholder="Адрес (улица, дом)" autocomplete="off">
+          <div class="card-actions">
+            <button type="button" class="btn gold" id="saveMosqueBtn">Сохранить</button>
+            <button type="button" class="btn" id="cancelMosqueBtn">Отмена</button>
+          </div>
+        </div>
+        <button type="button" class="btn gold" id="addMosqueBtn">+ Добавить свою мечеть</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" hidden></div>
 
   <script src="app.js"></script>
