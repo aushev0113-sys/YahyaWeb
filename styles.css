@@ -104,6 +104,34 @@ body {
   font-weight: 700;
 }
 
+.sponsor-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.sponsor-icon-link {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid rgba(233, 195, 117, 0.35);
+  background: rgba(233, 195, 117, 0.1);
+  color: var(--gold);
+  flex: none;
+}
+
+.sponsor-icon-link svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sponsor-icon-link:active {
+  background: rgba(233, 195, 117, 0.22);
+}
+
 .brand-logo {
   width: 44px;
   height: 44px;

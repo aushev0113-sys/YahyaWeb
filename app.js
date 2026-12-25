@@ -178,6 +178,8 @@
     stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></svg>',
     story: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3.5" width="10" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v6m0 0-2.2-2.2M12 14.5l2.2-2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5.5c0 4.6-3 8-7 9.5-4-1.5-7-4.9-7-9.5V6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.5 9.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.2" fill="currentColor"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.9 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.3 8.9c.2-.4.4-.5.7-.5h.5c.2 0 .4.1.5.5l.6 1.4c.1.3 0 .5-.2.7l-.4.5c.4.9 1.1 1.6 2 2l.5-.4c.2-.2.4-.3.7-.2l1.4.6c.4.1.5.3.5.5v.5c0 .3-.1.5-.5.7-.5.2-1.1.3-1.7.1-2.6-.7-4.7-2.8-5.4-5.4-.2-.6-.1-1.2.1-1.7Z" fill="currentColor"/></svg>',
     crescent: '<svg class="crescent" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.7 6.7 0 0 0 9.7 9.7Z" fill="currentColor"/></svg>'
   };
 
@@ -2176,13 +2178,23 @@
         for (var sl = 0; sl < sponsor.links.length; sl++) {
           var sponsorLink = sponsor.links[sl];
           if (!sponsorLink || !sponsorLink.url) continue;
-          sponsorLinks += '<a class="btn small" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener">' +
-            esc(sponsorLink.title || 'Ссылка') + '</a>';
+          var linkTitle = sponsorLink.title || 'Ссылка';
+          var linkLower = linkTitle.toLowerCase();
+          var linkIcon = null;
+          if (linkLower.indexOf('instagram') !== -1) linkIcon = ICONS.instagram;
+          else if (linkLower.indexOf('whatsapp') !== -1) linkIcon = ICONS.whatsapp;
+          if (linkIcon) {
+            sponsorLinks += '<a class="sponsor-icon-link" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener" aria-label="' +
+              esc(linkTitle) + '">' + linkIcon + '</a>';
+          } else {
+            sponsorLinks += '<a class="btn small" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener">' +
+              esc(linkTitle) + '</a>';
+          }
         }
         sponsorsHtml +=
-          '<div class="settings-row" style="flex-wrap:wrap;margin-bottom:8px">' +
+          '<div class="settings-row">' +
             '<span class="sponsor-name">' + esc(sponsor.name) + '</span>' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap">' + sponsorLinks + '</div>' +
+            '<div class="sponsor-links">' + sponsorLinks + '</div>' +
           '</div>';
       }
     }
@@ -2253,9 +2265,11 @@
       '<div class="card">' +
         '<p class="eyebrow">Спонсоры</p>' +
         sponsorsHtml +
-        '<p class="hint" style="margin-top:10px">Хотите стать спонсором? Напишите нам в ' +
-          '<a href="https://ig.me/m/yahya.namaz.app" target="_blank" rel="noopener">Instagram</a> или ' +
-          '<a href="https://wa.me/79019198008" target="_blank" rel="noopener">WhatsApp</a>.</p>' +
+        '<p class="hint" style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+          'Хотите стать спонсором? Напишите нам: ' +
+          '<a class="sponsor-icon-link" href="https://ig.me/m/yahya.namaz.app" target="_blank" rel="noopener" aria-label="Написать в Instagram">' + ICONS.instagram + '</a>' +
+          '<a class="sponsor-icon-link" href="https://wa.me/79019198008" target="_blank" rel="noopener" aria-label="Написать в WhatsApp">' + ICONS.whatsapp + '</a>' +
+        '</p>' +
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">О приложении</p>' +
