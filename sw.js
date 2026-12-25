@@ -1,4 +1,4 @@
-var CACHE_NAME = 'yahya-web-v4';
+var CACHE_NAME = 'yahya-web-v5';
 var PRECACHE = [
   './',
   './index.html',
@@ -7,10 +7,10 @@ var PRECACHE = [
   './manifest.webmanifest',
   './assets/logo.png',
   './assets/icon-1024.png',
-  './assets/adhan.mp3',
   './data/hadiths.json',
   './data/hadith_extras.json',
-  './data/duas.json'
+  './data/duas.json',
+  './data/sponsors.json'
 ];
 
 self.addEventListener('install', function (event) {

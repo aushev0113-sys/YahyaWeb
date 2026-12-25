@@ -99,6 +99,11 @@ body {
   color: var(--gold);
 }
 
+.sponsor-name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
 .brand-logo {
   width: 44px;
   height: 44px;

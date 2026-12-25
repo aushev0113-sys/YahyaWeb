@@ -160,6 +160,16 @@
     'Кто уверовал в Аллаха и в Последний день, пусть говорит благое или молчит.'
   ];
 
+  var FALLBACK_SPONSORS = [
+    {
+      name: 'Zeytun',
+      links: [
+        { title: 'Instagram', url: 'https://www.instagram.com/zeytun_ing?bqrl=MXQ5Zno5cXluZXpmOA==' },
+        { title: 'WhatsApp', url: 'https://wa.me/9060033000' }
+      ]
+    }
+  ];
+
   var ICONS = {
     share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
@@ -223,6 +233,7 @@
     hadiths: [],
     extras: {},
     duas: [],
+    sponsors: FALLBACK_SPONSORS.slice(),
     hadithQuery: '',
     hadithFavOnly: false,
     duaQuery: '',
@@ -2100,6 +2111,26 @@
     if (!slotsRows) {
       slotsRows = '<p class="hint" style="padding:4px">Время напоминаний не выбрано</p>';
     }
+    var sponsorsHtml = '';
+    if (!state.sponsors.length) {
+      sponsorsHtml = '<p class="card-text muted">Пока нет спонсоров — станьте первым!</p>';
+    } else {
+      for (var sp = 0; sp < state.sponsors.length; sp++) {
+        var sponsor = state.sponsors[sp];
+        var sponsorLinks = '';
+        for (var sl = 0; sl < sponsor.links.length; sl++) {
+          var sponsorLink = sponsor.links[sl];
+          if (!sponsorLink || !sponsorLink.url) continue;
+          sponsorLinks += '<a class="btn small" href="' + esc(sponsorLink.url) + '" target="_blank" rel="noopener">' +
+            esc(sponsorLink.title || 'Ссылка') + '</a>';
+        }
+        sponsorsHtml +=
+          '<div class="settings-row" style="flex-wrap:wrap;margin-bottom:8px">' +
+            '<span class="sponsor-name">' + esc(sponsor.name) + '</span>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap">' + sponsorLinks + '</div>' +
+          '</div>';
+      }
+    }
     root.innerHTML =
       '<button type="button" class="back-btn" id="settingsBack">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -2163,6 +2194,11 @@
           '<button type="button" class="btn" id="importDataBtn" style="width:100%">Загрузить данные</button>' +
           '<input type="file" id="importDataInput" accept="application/json,.json" hidden>' +
         '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Спонсоры</p>' +
+        sponsorsHtml +
+        '<p class="hint" style="margin-top:10px">Хотите стать спонсором? Напишите нам в Instagram или WhatsApp.</p>' +
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">О приложении</p>' +
@@ -2292,7 +2328,42 @@
       });
     }
     var adhanPlayBtn = document.getElementById('adhanPlayBtn');
-    if (adhanPlayBtn) adhanPlayBtn.addEventListener('click', playAdhan);
+    if (adhanPlayBtn) {
+      adhanPlayBtn.addEventListener('click', function () {
+        var label = adhanPlayBtn.querySelector('span');
+        var audio = ensureAdhanAudio();
+        if (!audio.paused) {
+          audio.pause();
+          try { audio.currentTime = 0; } catch (e) {}
+          if (label) label.textContent = 'Послушать';
+          return;
+        }
+        if (label) label.textContent = 'Загрузка…';
+        audio.muted = false;
+        try { audio.currentTime = 0; } catch (e) {}
+        function resetLabel() {
+          if (label) label.textContent = 'Послушать';
+        }
+        function onEnded() {
+          resetLabel();
+          audio.removeEventListener('ended', onEnded);
+        }
+        audio.addEventListener('ended', onEnded);
+        var promise = audio.play();
+        if (promise && promise.then) {
+          promise.then(function () {
+            adhanUnlocked = true;
+            if (label) label.textContent = 'Остановить';
+          }).catch(function () {
+            resetLabel();
+            toast('Не удалось включить азан');
+          });
+        } else {
+          adhanUnlocked = true;
+          if (label) label.textContent = 'Остановить';
+        }
+      });
+    }
     var importBtn = document.getElementById('importDataBtn');
     var importInput = document.getElementById('importDataInput');
     if (importBtn && importInput) {
@@ -2536,8 +2607,10 @@
 
   function ensureAdhanAudio() {
     if (!adhanAudio) {
-      adhanAudio = new Audio('assets/adhan.mp3');
+      adhanAudio = new Audio();
       adhanAudio.preload = 'auto';
+      adhanAudio.src = 'assets/adhan.mp3';
+      adhanAudio.load();
     }
     return adhanAudio;
   }
@@ -2546,7 +2619,7 @@
     try {
       var audio = ensureAdhanAudio();
       audio.muted = false;
-      audio.currentTime = 0;
+      try { audio.currentTime = 0; } catch (e) {}
       var promise = audio.play();
       if (promise && promise.then) {
         promise.then(function () { adhanUnlocked = true; }).catch(function () {});
@@ -2556,8 +2629,9 @@
     } catch (e) {}
   }
 
-  function unlockAdhanAudio() {
+  function unlockAdhanAudio(event) {
     if (adhanUnlocked) return;
+    if (event && event.target && event.target.closest && event.target.closest('#adhanPlayBtn')) return;
     try {
       var audio = ensureAdhanAudio();
       audio.muted = true;
@@ -2567,7 +2641,7 @@
           adhanUnlocked = true;
           if (audio.muted) {
             audio.pause();
-            audio.currentTime = 0;
+            try { audio.currentTime = 0; } catch (e) {}
           }
           audio.muted = false;
         }).catch(function () {
@@ -2576,7 +2650,7 @@
       } else {
         adhanUnlocked = true;
         audio.pause();
-        audio.currentTime = 0;
+        try { audio.currentTime = 0; } catch (e) {}
         audio.muted = false;
       }
     } catch (e) {}
@@ -2759,7 +2833,8 @@
     return Promise.all([
       fetchJson('data/hadiths.json', FALLBACK_HADITHS),
       fetchJson('data/hadith_extras.json', []),
-      fetchJson('data/duas.json', [])
+      fetchJson('data/duas.json', []),
+      fetchJson('data/sponsors.json', FALLBACK_SPONSORS)
     ]).then(function (results) {
       var hadiths = results[0];
       state.hadiths = Array.isArray(hadiths)
@@ -2777,6 +2852,12 @@
       state.extras = map;
       var duas = results[2];
       state.duas = Array.isArray(duas) ? duas : [];
+      var sponsors = results[3];
+      if (Array.isArray(sponsors)) {
+        state.sponsors = sponsors.filter(function (item) {
+          return item && typeof item.name === 'string' && item.name && Array.isArray(item.links);
+        });
+      }
     });
   }
 
