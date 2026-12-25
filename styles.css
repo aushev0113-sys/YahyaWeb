@@ -244,6 +244,47 @@ body {
   color: var(--muted);
 }
 
+.ayat-card {
+  text-align: center;
+  border-color: rgba(233, 195, 117, 0.55);
+  background:
+    radial-gradient(120% 95% at 50% 0%, rgba(233, 195, 117, 0.2), transparent 62%),
+    linear-gradient(160deg, #123428, #0b2118);
+  box-shadow: 0 0 0 1px rgba(233, 195, 117, 0.18), 0 12px 34px rgba(233, 195, 117, 0.14);
+}
+
+.ayat-card .eyebrow {
+  margin-bottom: 10px;
+}
+
+.ayat-arabic {
+  margin: 0 0 10px;
+  direction: rtl;
+  font-family: "Geeza Pro", "Noto Naskh Arabic", "Al Bayan", serif;
+  font-size: 36px;
+  line-height: 1.9;
+  color: #fff;
+  text-shadow: 0 0 22px rgba(233, 195, 117, 0.35);
+}
+
+.ayat-transcription {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 600;
+  font-style: italic;
+  color: #f6dfae;
+}
+
+.ayat-translation {
+  margin: 0 0 4px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.ayat-card .card-actions {
+  justify-content: center;
+}
+
 /* Times list */
 .times {
   display: flex;

@@ -843,6 +843,12 @@
       return;
     }
     stopAudio();
+    if (key === 'ayat:78:8') {
+      playAudioQueue(key, ['https://everyayah.com/data/Alafasy_128kbps/078008.mp3'], function () {
+        speakText(key, 'И создали Мы вас парами.');
+      });
+      return;
+    }
     if (key.indexOf('dua:') === 0) {
       var dua = findDua(key.slice(4));
       if (!dua) return;
@@ -1157,6 +1163,17 @@
           '</div>' +
         '</div>' +
       '</div>' +
+      '<div class="card ayat-card">' +
+        '<p class="eyebrow">Аят из Корана</p>' +
+        '<p class="ayat-arabic">وَخَلَقْنَاكُمْ أَزْوَاجًا</p>' +
+        '<p class="ayat-transcription">Ва халякнакум азваджа</p>' +
+        '<p class="ayat-translation">И создали Мы вас парами.</p>' +
+        '<p class="card-source">Коран, 78:8 · сура «Ан-Наба»</p>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small gold" data-listen="ayat:78:8">' + ICONS.play + '<span>Слушать</span></button>' +
+          '<button type="button" class="btn small" id="ayatShareBtn">' + ICONS.story + '<span>Поделиться</span></button>' +
+        '</div>' +
+      '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">Ифтар и сухур</p>' +
         '<div class="iftar-grid">' +
@@ -1193,6 +1210,17 @@
       '</div>' : '');
 
     bindListenButtons(root);
+    var ayatShareBtn = document.getElementById('ayatShareBtn');
+    if (ayatShareBtn) {
+      ayatShareBtn.addEventListener('click', function () {
+        shareStory('dua', {
+          arabic: 'وَخَلَقْنَاكُمْ أَزْوَاجًا',
+          transcription: 'Ва халякнакум азваджа',
+          translation: 'И создали Мы вас парами.',
+          source: 'Коран, 78:8'
+        });
+      });
+    }
     var shareScheduleBtn = document.getElementById('shareScheduleBtn');
     if (shareScheduleBtn) {
       shareScheduleBtn.addEventListener('click', function () {
