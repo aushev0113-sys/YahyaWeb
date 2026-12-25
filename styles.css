@@ -718,7 +718,7 @@ a.sponsor-detail-value {
 }
 
 .compass-north-mark {
-  fill: var(--gold);
+  fill: var(--emerald);
 }
 
 .compass-arrow {
@@ -789,9 +789,32 @@ a.sponsor-detail-value {
 
 .compass-readout {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.compass-readout-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  color: rgba(244, 241, 234, 0.55);
+}
+
+.compass-readout-row {
+  display: flex;
   align-items: baseline;
   gap: 10px;
   line-height: 1;
+}
+
+.compass-qibla-line {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gold);
   font-variant-numeric: tabular-nums;
 }
 

@@ -561,9 +561,11 @@
 
   function qiblaBearing(city) {
     var rad = Math.PI / 180;
-    var lat1 = city.lat * rad;
+    var lat = state.geo && typeof state.geo.lat === 'number' ? state.geo.lat : city.lat;
+    var lon = state.geo && typeof state.geo.lon === 'number' ? state.geo.lon : city.lon;
+    var lat1 = lat * rad;
     var lat2 = KAABA.lat * rad;
-    var dLon = (KAABA.lon - city.lon) * rad;
+    var dLon = (KAABA.lon - lon) * rad;
     var y = Math.sin(dLon) * Math.cos(lat2);
     var x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
     return ((Math.atan2(y, x) / rad) + 360) % 360;
@@ -1356,9 +1358,13 @@
           '<div class="compass-top-mark"></div>' +
         '</div>' +
         '<div class="compass-readout">' +
-          '<span class="compass-heading-deg" id="compassHeadingDeg">' + Math.round(bearing) + '°</span>' +
-          '<span class="compass-heading-dir" id="compassHeadingDir">' + compassDirection(bearing) + '</span>' +
+          '<span class="compass-readout-label" id="compassReadoutLabel">КИБЛА</span>' +
+          '<div class="compass-readout-row">' +
+            '<span class="compass-heading-deg" id="compassHeadingDeg">' + Math.round(bearing) + '°</span>' +
+            '<span class="compass-heading-dir" id="compassHeadingDir">' + compassDirection(bearing) + '</span>' +
+          '</div>' +
         '</div>' +
+        '<div class="compass-qibla-line" id="compassQiblaLine" hidden></div>' +
         '<div class="compass-geo" id="compassGeo">' + compassGeoHtml(city) + '</div>' +
         '<p class="muted" style="text-align:center;margin:0">Направление киблы для города ' + esc(city.name) +
         ' — ' + Math.round(bearing) + '° по часовой стрелке от севера. ' +
@@ -1526,11 +1532,28 @@
   function updateCompassReadout() {
     var degEl = document.getElementById('compassHeadingDeg');
     var dirEl = document.getElementById('compassHeadingDir');
+    var labelEl = document.getElementById('compassReadoutLabel');
+    var qiblaLine = document.getElementById('compassQiblaLine');
     if (!degEl) return;
-    var angle = state.heading === null ? qiblaBearing(currentCity()) : state.heading;
-    var rounded = Math.round(angle) % 360;
+    var qibla = qiblaBearing(currentCity());
+    var qiblaRounded = Math.round(qibla) % 360;
+    if (state.heading === null) {
+      degEl.textContent = qiblaRounded + '°';
+      if (dirEl) dirEl.textContent = compassDirection(qibla);
+      if (labelEl) labelEl.textContent = 'КИБЛА';
+      if (qiblaLine) qiblaLine.hidden = true;
+      return;
+    }
+    var rounded = Math.round(state.heading) % 360;
     degEl.textContent = rounded + '°';
-    if (dirEl) dirEl.textContent = compassDirection(angle);
+    if (dirEl) dirEl.textContent = compassDirection(state.heading);
+    if (labelEl) labelEl.textContent = 'КУРС КОМПАСА';
+    if (qiblaLine) {
+      qiblaLine.hidden = false;
+      var diff = Math.abs(((state.heading - qibla + 540) % 360) - 180);
+      qiblaLine.textContent = 'Кибла: ' + qiblaRounded + '° · ' + compassDirection(qibla) +
+        (diff <= 5 ? ' — вы смотрите на киблу' : '');
+    }
   }
 
   function drawCompassDial() {
@@ -1601,6 +1624,7 @@
             alt: position.coords.altitude
           };
           updateCompassGeo();
+          applyHeading();
         }, function () {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
       }
       var button = document.getElementById('compassBtn');
