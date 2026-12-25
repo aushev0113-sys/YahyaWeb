@@ -45,6 +45,20 @@
     { key: 'Isha', name: 'Иша' }
   ];
 
+  var METHODS = [
+    { id: 1, name: 'Карачи (18° / 18°)', fajr: 18, isha: 18 },
+    { id: 3, name: 'Мусульманская лига (18° / 17°)', fajr: 18, isha: 17 },
+    { id: 2, name: 'ISNA (15° / 15°)', fajr: 15, isha: 15 },
+    { id: 5, name: 'Египет (19.5° / 17.5°)', fajr: 19.5, isha: 17.5 }
+  ];
+
+  function currentMethod() {
+    for (var i = 0; i < METHODS.length; i++) {
+      if (METHODS[i].id === state.method) return METHODS[i];
+    }
+    return METHODS[0];
+  }
+
   var KAABA = { lat: 21.4225, lon: 39.8262 };
   var RING_RADIUS = 96;
   var RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -81,7 +95,10 @@
 
   var state = {
     cityId: storeGet('city', 'nazran'),
+    method: storeGet('method', 1),
+    notifications: storeGet('notifications', false),
     tab: 'prayer',
+    prevTab: 'prayer',
     schedule: [],
     nextAt: 0,
     hadiths: [],
@@ -96,6 +113,8 @@
     ticker: 0,
     compassBound: false
   };
+
+  var notificationTimers = [];
 
   function currentCity() {
     for (var i = 0; i < CITIES.length; i++) {
@@ -182,8 +201,9 @@
       cosH = Math.min(1, Math.max(-1, cosH));
       return Math.acos(cosH) / rad / 15;
     }
-    var fajr = dhuhr - hourAngle(-18);
-    var isha = dhuhr + hourAngle(-18);
+    var method = currentMethod();
+    var fajr = dhuhr - hourAngle(-method.fajr);
+    var isha = dhuhr + hourAngle(-method.isha);
     var sunrise = dhuhr - hourAngle(0.833);
     var maghrib = dhuhr + hourAngle(0.833);
     var declDeg = decl / rad;
@@ -207,7 +227,7 @@
     var p = cityParts(city, date);
     var dd = pad2(p.d) + '-' + pad2(p.m) + '-' + p.y;
     var url = 'https://api.aladhan.com/v1/timings/' + dd +
-      '?latitude=' + city.lat + '&longitude=' + city.lon + '&method=1';
+      '?latitude=' + city.lat + '&longitude=' + city.lon + '&method=' + currentMethod().id;
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, 8000);
     return fetch(url, { signal: controller.signal })
@@ -237,7 +257,7 @@
   }
 
   function readTimingCache(city, date) {
-    var key = 'prayer.' + city.id + '.' + cityDayKey(city, date);
+    var key = 'prayer.' + city.id + '.' + state.method + '.' + cityDayKey(city, date);
     var saved = storeGet(key, null);
     if (!saved || typeof saved !== 'object') return null;
     for (var i = 0; i < PRAYERS.length; i++) {
@@ -247,7 +267,7 @@
   }
 
   function writeTimingCache(city, date, timings) {
-    storeSet('prayer.' + city.id + '.' + cityDayKey(city, date), timings);
+    storeSet('prayer.' + city.id + '.' + state.method + '.' + cityDayKey(city, date), timings);
   }
 
   function loadSchedule() {
@@ -276,6 +296,7 @@
     return chain.then(function () {
       all.sort(function (a, b) { return a.date - b.date; });
       state.schedule = all;
+      scheduleNotifications();
     });
   }
 
@@ -391,9 +412,12 @@
     for (var i = 0; i < tabs.length; i++) {
       tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === state.tab);
     }
+    var settingsButton = document.getElementById('settingsButton');
+    if (settingsButton) settingsButton.classList.toggle('active', state.tab === 'settings');
     var view = document.getElementById('view');
     if (!view) return;
-    if (state.tab === 'prayer') renderPrayer(view);
+    if (state.tab === 'settings') renderSettings(view);
+    else if (state.tab === 'prayer') renderPrayer(view);
     else if (state.tab === 'qibla') renderQibla(view);
     else if (state.tab === 'hadiths') renderHadiths(view);
     else if (state.tab === 'duas') renderDuas(view);
@@ -826,6 +850,145 @@
     }
   }
 
+  // MARK: - Settings
+
+  function renderSettings(root) {
+    var city = currentCity();
+    var method = currentMethod();
+    var canNotify = typeof Notification !== 'undefined';
+    var notifOn = state.notifications && canNotify && Notification.permission === 'granted';
+    var methodRows = '';
+    for (var i = 0; i < METHODS.length; i++) {
+      var selected = METHODS[i].id === state.method;
+      methodRows += '<button type="button" class="radio-row' + (selected ? ' selected' : '') + '" data-method="' + METHODS[i].id + '">' +
+        '<span>' + esc(METHODS[i].name) + '</span>' + (selected ? '<span>✓</span>' : '') + '</button>';
+    }
+    root.innerHTML =
+      '<button type="button" class="back-btn" id="settingsBack">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<span>Назад</span>' +
+      '</button>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Намаз</p>' +
+        '<div class="settings-group">' +
+          '<button type="button" class="settings-row" id="settingsCity">' +
+            '<span>Город для намаза</span><span class="value">' + esc(city.name) + ' ›</span>' +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Метод расчёта</p>' +
+        '<div class="settings-group">' + methodRows + '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Уведомления</p>' +
+        '<div class="settings-group">' +
+          '<div class="settings-row">' +
+            '<span>Намаз в момент начала</span>' +
+            '<button type="button" class="switch' + (notifOn ? ' on' : '') + '" id="notifToggle" aria-label="Уведомления о намазе"></button>' +
+          '</div>' +
+        '</div>' +
+        '<p class="hint" style="margin-top:8px">' +
+          (canNotify
+            ? 'Уведомления приходят, пока сайт открыт или добавлен на экран «Домой».'
+            : 'Этот браузер не поддерживает уведомления.') +
+        '</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">О приложении</p>' +
+        '<p class="card-text muted">Яхья — намаз, кибла, хадисы, дуа и тасбих. Веб-версия 1.0.</p>' +
+        '<a class="about-link" style="margin-top:12px" href="https://github.com/aushev0113-sys/YahyaAndroidAPK/releases/latest/download/Yahya.apk" target="_blank" rel="noopener">Скачать версию для Android</a>' +
+      '</div>';
+
+    var back = document.getElementById('settingsBack');
+    if (back) {
+      back.addEventListener('click', function () {
+        state.tab = state.prevTab || 'prayer';
+        render();
+      });
+    }
+    var cityRow = document.getElementById('settingsCity');
+    if (cityRow) cityRow.addEventListener('click', openCitySheet);
+    var methodButtons = root.querySelectorAll('[data-method]');
+    for (var m = 0; m < methodButtons.length; m++) {
+      methodButtons[m].addEventListener('click', function (event) {
+        var id = Number(event.currentTarget.getAttribute('data-method'));
+        if (id === state.method) return;
+        state.method = id;
+        storeSet('method', id);
+        state.schedule = [];
+        render();
+        loadSchedule().then(function () {
+          render();
+        });
+      });
+    }
+    var notifToggle = document.getElementById('notifToggle');
+    if (notifToggle) notifToggle.addEventListener('click', toggleNotifications);
+  }
+
+  function clearNotificationTimers() {
+    for (var i = 0; i < notificationTimers.length; i++) {
+      clearTimeout(notificationTimers[i]);
+    }
+    notificationTimers = [];
+  }
+
+  function scheduleNotifications() {
+    clearNotificationTimers();
+    if (!state.notifications) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    var now = Date.now();
+    var city = currentCity();
+    var scheduled = 0;
+    for (var i = 0; i < state.schedule.length && scheduled < 10; i++) {
+      var prayer = state.schedule[i];
+      if (prayer.date <= now) continue;
+      var delay = prayer.date - now;
+      if (delay > 2140000000) continue;
+      scheduled += 1;
+      (function (item, wait) {
+        var timer = setTimeout(function () {
+          try {
+            new Notification('Время намаза: ' + item.name, {
+              body: city.name + ', ' + cityClock(city, item.date)
+            });
+          } catch (e) {}
+        }, wait + 500);
+        notificationTimers.push(timer);
+      })(prayer, delay);
+    }
+  }
+
+  function toggleNotifications() {
+    if (typeof Notification === 'undefined') {
+      toast('Уведомления не поддерживаются');
+      return;
+    }
+    if (state.notifications) {
+      state.notifications = false;
+      storeSet('notifications', false);
+      clearNotificationTimers();
+      render();
+      return;
+    }
+    var request = Notification.permission === 'granted'
+      ? Promise.resolve('granted')
+      : Notification.requestPermission();
+    request.then(function (permission) {
+      if (permission !== 'granted') {
+        toast('Разрешите уведомления в настройках браузера');
+        return;
+      }
+      state.notifications = true;
+      storeSet('notifications', true);
+      scheduleNotifications();
+      render();
+    }).catch(function () {
+      toast('Не удалось включить уведомления');
+    });
+  }
+
   // MARK: - City sheet
 
   function renderCityList() {
@@ -931,6 +1094,18 @@
     }
     var cityButton = document.getElementById('cityButton');
     if (cityButton) cityButton.addEventListener('click', openCitySheet);
+    var settingsButton = document.getElementById('settingsButton');
+    if (settingsButton) {
+      settingsButton.addEventListener('click', function () {
+        if (state.tab === 'settings') {
+          state.tab = state.prevTab || 'prayer';
+        } else {
+          state.prevTab = state.tab;
+          state.tab = 'settings';
+        }
+        render();
+      });
+    }
     var closeSheet = document.getElementById('closeSheet');
     if (closeSheet) closeSheet.addEventListener('click', closeCitySheet);
     var sheet = document.getElementById('sheet');
