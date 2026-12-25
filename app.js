@@ -238,6 +238,7 @@
     hadithFavOnly: false,
     duaQuery: '',
     duaFavOnly: false,
+    expandedDuas: {},
     favQuery: '',
     favMode: 'hadiths',
     helpQuery: '',
@@ -1638,6 +1639,32 @@
     renderDuaList();
   }
 
+  function duaToggleHtml(dua) {
+    var expanded = !!state.expandedDuas[dua.id];
+    var hint = '';
+    if (dua.transcription) {
+      hint = expanded
+        ? '<span class="transcription-label">Как читать</span>' +
+          '<span class="transcription" style="display:block">' + esc(dua.transcription) + '</span>'
+        : '<span class="transcription-hint">Нажмите, чтобы прочитать транскрипцию</span>';
+    }
+    return '<button type="button" class="dua-toggle" data-dua-toggle="' + esc(dua.id) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '">' +
+      '<span class="arabic">' + esc(dua.arabic || '') + '</span>' +
+      hint +
+      '</button>';
+  }
+
+  function bindDuaToggles(list, rerender) {
+    var toggles = list.querySelectorAll('[data-dua-toggle]');
+    for (var i = 0; i < toggles.length; i++) {
+      toggles[i].addEventListener('click', function (event) {
+        var id = event.currentTarget.getAttribute('data-dua-toggle');
+        state.expandedDuas[id] = !state.expandedDuas[id];
+        rerender();
+      });
+    }
+  }
+
   function renderDuaList() {
     var list = document.getElementById('duaList');
     if (!list) return;
@@ -1653,8 +1680,7 @@
       if (query && haystack.indexOf(query) === -1) continue;
       html +=
         '<div class="card" data-dua="' + esc(dua.id) + '">' +
-          '<p class="arabic">' + esc(dua.arabic || '') + '</p>' +
-          (dua.transcription ? '<p class="transcription">' + esc(dua.transcription) + '</p>' : '') +
+          duaToggleHtml(dua) +
           '<p class="card-text">' + esc(dua.translation || '') + '</p>' +
           (dua.source ? '<p class="card-source">' + esc(dua.source) + '</p>' : '') +
           '<div class="card-actions">' +
@@ -1669,6 +1695,7 @@
     }
     list.innerHTML = html;
     bindListenButtons(list);
+    bindDuaToggles(list, renderDuaList);
     var shareButtons = list.querySelectorAll('[data-dua-share]');
     for (var s = 0; s < shareButtons.length; s++) {
       shareButtons[s].addEventListener('click', function (event) {
@@ -1874,8 +1901,7 @@
         if (query && haystack.indexOf(query) === -1) continue;
         html +=
           '<div class="card">' +
-            '<p class="arabic">' + esc(dua.arabic || '') + '</p>' +
-            (dua.transcription ? '<p class="transcription">' + esc(dua.transcription) + '</p>' : '') +
+            duaToggleHtml(dua) +
             '<p class="card-text">' + esc(dua.translation || '') + '</p>' +
             (dua.source ? '<p class="card-source">' + esc(dua.source) + '</p>' : '') +
             '<div class="card-actions">' +
@@ -1924,6 +1950,7 @@
     }
     list.innerHTML = html;
     bindListenButtons(list);
+    bindDuaToggles(list, renderFavoritesList);
 
     var hadithShares = list.querySelectorAll('[data-fav-share]');
     for (var s = 0; s < hadithShares.length; s++) {
