@@ -2314,7 +2314,7 @@
           '<summary>Список изменений</summary>' +
           '<ul class="about-bullets">' + aboutChangesHtml + '</ul>' +
         '</details>' +
-        '<a class="about-link" style="margin-top:12px" href="https://github.com/aushev0113-sys/YahyaAndroidAPK/releases/latest/download/Yahya.apk" target="_blank" rel="noopener">Скачать версию для Android</a>' +
+        '<a class="about-link" style="margin-top:12px" href="https://github.com/yahyanamazapp/YahyaAndroidAPK/releases/latest/download/Yahya.apk" target="_blank" rel="noopener">Скачать версию для Android</a>' +
       '</div>' +
       '<a class="bezlikie-card" href="' + BEZLIKIE_URL + '" target="_blank" rel="noopener" style="text-decoration:none">' +
         '<span class="bezlikie-shield">' + ICONS.shield + '</span>' +
