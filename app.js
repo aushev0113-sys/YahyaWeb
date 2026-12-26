@@ -1130,6 +1130,17 @@
   var INSTAGRAM_URL = 'https://instagram.com/yahya.namaz.app';
   var SHARE_CAPTION = 'Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих\n' + INSTAGRAM_URL;
 
+  function storyAudioUrl(item) {
+    if (!item) return '';
+    if (item.audio) return item.audio;
+    if (item.localAudio) return item.localAudio;
+    if (item.sura && item.ayah) {
+      return 'https://everyayah.com/data/Alafasy_128kbps/' + pad3(item.sura) + pad3(item.ayah) + '.mp3';
+    }
+    var urls = quranAyahUrls(item.source);
+    return urls.length ? urls[0] : '';
+  }
+
   function sendStory(canvas, blob) {
     var file = null;
     if (blob && typeof File !== 'undefined') {
@@ -1149,7 +1160,7 @@
     saveStory(canvas);
   }
 
-  function shareStory(kind, item) {
+  function shareStoryPhoto(kind, item) {
     createStoryCanvas(kind, item).then(function (canvas) {
       if (!canvas) {
         toast('Не удалось создать картинку');
@@ -1163,6 +1174,205 @@
         sendStory(canvas, null);
       }
     });
+  }
+
+  function saveVideo(blob) {
+    try {
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.download = 'yahya-dua.mp4';
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+      toast('Видео готово — сохраните или отправьте в сторис');
+    } catch (e) {
+      toast('Не удалось сохранить видео');
+    }
+  }
+
+  function sendStoryVideo(blob) {
+    var file = null;
+    if (typeof File !== 'undefined') {
+      try {
+        file = new File([blob], 'yahya-dua.mp4', { type: blob.type || 'video/mp4' });
+      } catch (e) {
+        file = null;
+      }
+    }
+    if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], text: SHARE_CAPTION }).catch(function (error) {
+        if (error && error.name === 'AbortError') return;
+        saveVideo(blob);
+      });
+      return;
+    }
+    saveVideo(blob);
+  }
+
+  function recordStoryVideo(canvas, audioUrl, audioCtx) {
+    return new Promise(function (resolve, reject) {
+      if (!audioUrl || !canvas.captureStream || typeof MediaRecorder === 'undefined') {
+        reject(new Error('unsupported'));
+        return;
+      }
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = audioCtx || new AC();
+      if (ctx.state === 'suspended') ctx.resume();
+      fetch(audioUrl).then(function (response) {
+        if (!response.ok) throw new Error('audio');
+        return response.arrayBuffer();
+      }).then(function (buffer) {
+        return new Promise(function (res, rej) {
+          ctx.decodeAudioData(buffer, res, rej);
+        });
+      }).then(function (audioBuffer) {
+        var duration = Math.max(1, Math.min(audioBuffer.duration, 45));
+        var stream = canvas.captureStream(30);
+        var destination = ctx.createMediaStreamDestination();
+        var source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(destination);
+        var audioTracks = destination.stream.getAudioTracks();
+        for (var a = 0; a < audioTracks.length; a++) stream.addTrack(audioTracks[a]);
+        var types = [
+          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+          'video/mp4',
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm'
+        ];
+        var mime = '';
+        for (var i = 0; i < types.length; i++) {
+          try {
+            if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
+          } catch (e) {}
+        }
+        if (!mime) { reject(new Error('mime')); return; }
+        var recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+        var chunks = [];
+        var timer = null;
+        var refresh = null;
+        var finish = function (error) {
+          if (timer) clearTimeout(timer);
+          if (refresh) clearInterval(refresh);
+          try { source.stop(); } catch (e) {}
+          var tracks = stream.getTracks();
+          for (var t = 0; t < tracks.length; t++) { try { tracks[t].stop(); } catch (e) {} }
+          try { ctx.close(); } catch (e) {}
+          if (error) { reject(error); return; }
+          resolve(new Blob(chunks, { type: mime.split(';')[0] || 'video/mp4' }));
+        };
+        recorder.ondataavailable = function (event) {
+          if (event.data && event.data.size) chunks.push(event.data);
+        };
+        recorder.onerror = function () { finish(new Error('record')); };
+        recorder.onstop = function () { finish(null); };
+        refresh = setInterval(function () {
+          var c = canvas.getContext('2d');
+          c.fillStyle = 'rgba(233,195,117,0.9)';
+          c.font = '700 30px -apple-system, "SF Pro Text", Arial, sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('@yahya.namaz.app', 540, 1782);
+        }, 100);
+        recorder.start(250);
+        source.start();
+        timer = setTimeout(function () {
+          try {
+            if (recorder.state !== 'inactive') recorder.stop();
+          } catch (e) {
+            finish(e);
+          }
+        }, Math.round(duration * 1000) + 250);
+      }).catch(function (error) { reject(error); });
+    });
+  }
+
+  function shareStoryVideo(item) {
+    var audioUrl = storyAudioUrl(item);
+    if (!audioUrl) {
+      toast('У этого дуа нет озвучки — поделимся фото');
+      shareStoryPhoto('dua', item);
+      return;
+    }
+    var audioCtx = null;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {
+      audioCtx = null;
+    }
+    toast('Готовим видео с озвучкой…');
+    createStoryCanvas('dua', item).then(function (canvas) {
+      if (!canvas) {
+        toast('Не удалось создать картинку');
+        return;
+      }
+      return recordStoryVideo(canvas, audioUrl, audioCtx).then(function (blob) {
+        sendStoryVideo(blob);
+      });
+    }).catch(function () {
+      toast('Видео не получилось — поделимся фото');
+      shareStoryPhoto('dua', item);
+    });
+  }
+
+  function closeShareSheet() {
+    var sheet = document.getElementById('shareSheet');
+    if (sheet && sheet.parentNode) sheet.parentNode.removeChild(sheet);
+  }
+
+  function openShareSheet(item) {
+    closeShareSheet();
+    var audioUrl = storyAudioUrl(item);
+    var backdrop = document.createElement('div');
+    backdrop.className = 'sheet-backdrop';
+    backdrop.id = 'shareSheet';
+    backdrop.innerHTML =
+      '<div class="sheet" role="dialog" aria-modal="true" aria-label="Поделиться дуа">' +
+        '<div class="sheet-head"><h2>Поделиться дуа</h2>' +
+          '<button type="button" class="icon-btn" id="closeShareSheet" aria-label="Закрыть">✕</button>' +
+        '</div>' +
+        '<div class="sheet-body">' +
+          '<p class="hint">Логотип Яхья будет и на фото, и на видео.</p>' +
+          '<button type="button" class="btn gold" id="sharePhotoBtn">Фото с логотипом</button>' +
+          (audioUrl ? '<button type="button" class="btn" id="shareVideoBtn">Видео с озвучкой</button>' : '') +
+          '<button type="button" class="btn" id="shareCancelBtn">Отмена</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener('click', function (event) {
+      if (event.target === backdrop) closeShareSheet();
+    });
+    var closeBtn = document.getElementById('closeShareSheet');
+    if (closeBtn) closeBtn.addEventListener('click', closeShareSheet);
+    var photoBtn = document.getElementById('sharePhotoBtn');
+    if (photoBtn) {
+      photoBtn.addEventListener('click', function () {
+        closeShareSheet();
+        shareStoryPhoto('dua', item);
+      });
+    }
+    var videoBtn = document.getElementById('shareVideoBtn');
+    if (videoBtn) {
+      videoBtn.addEventListener('click', function () {
+        closeShareSheet();
+        shareStoryVideo(item);
+      });
+    }
+    var cancelBtn = document.getElementById('shareCancelBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeShareSheet);
+  }
+
+  function shareStory(kind, item) {
+    if (kind === 'dua') {
+      openShareSheet(item);
+      return;
+    }
+    shareStoryPhoto(kind, item);
   }
 
   // MARK: - Views
@@ -2667,6 +2877,7 @@
       'Спонсоры и помощь Безликим'
     ];
     var aboutChanges = [
+      'Дуа можно отправить фото или видео с озвучкой чтеца',
       'Озвучка дуа реальными чтецами',
       'Выбор пола в настройках',
       'Отдельный раздел «Коран» с аятами 78:8 и 2:183',
