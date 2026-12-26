@@ -2030,20 +2030,131 @@
     });
   }
 
+  function recordCompressedVideo(sourceUrl, meta, onRatio) {
+    return new Promise(function (resolve, reject) {
+      if (typeof MediaRecorder === 'undefined') { reject(new Error('no-recorder')); return; }
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var video = document.createElement('video');
+      video.src = sourceUrl;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.preload = 'auto';
+      video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+      document.body.appendChild(video);
+      var finished = false;
+      var actx = null;
+      var drawTimer = null;
+      var watchTimer = null;
+      function cleanup() {
+        if (drawTimer) clearInterval(drawTimer);
+        if (watchTimer) clearInterval(watchTimer);
+        try { video.pause(); } catch (e) {}
+        if (video.parentNode) video.parentNode.removeChild(video);
+        if (actx) { try { actx.close(); } catch (e) {} }
+      }
+      function fail(e) {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        reject(e || new Error('record'));
+      }
+      var scale = Math.min(1, 1280 / Math.max(meta.width || 720, meta.height || 1280));
+      var cw = Math.max(2, Math.floor((meta.width || 720) * scale / 2) * 2);
+      var ch = Math.max(2, Math.floor((meta.height || 1280) * scale / 2) * 2);
+      var fps = 30;
+      var canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      var duration = meta.duration > 0 ? Math.min(meta.duration, VIDEO_MAX_SECONDS) : VIDEO_MAX_SECONDS;
+      function start() {
+        try {
+          var stream = canvas.captureStream ? canvas.captureStream(fps) : null;
+          if (!stream) { fail(new Error('no-capture')); return; }
+          if (AC) {
+            try {
+              actx = new AC();
+              var srcNode = actx.createMediaElementSource(video);
+              var dest = actx.createMediaStreamDestination();
+              srcNode.connect(dest);
+              var at = dest.stream.getAudioTracks();
+              for (var i = 0; i < at.length; i++) stream.addTrack(at[i]);
+            } catch (e) {
+              actx = null;
+            }
+          }
+          var types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+          var chosen = '';
+          for (var t = 0; t < types.length; t++) {
+            if (MediaRecorder.isTypeSupported(types[t])) { chosen = types[t]; break; }
+          }
+          var options = { videoBitsPerSecond: 2500000 };
+          if (chosen) options.mimeType = chosen;
+          var rec = new MediaRecorder(stream, options);
+          var chunks = [];
+          rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+          rec.onerror = function (e) { fail(e); };
+          rec.onstop = function () {
+            if (finished) return;
+            finished = true;
+            var type = (chunks[0] && chunks[0].type) || chosen || 'video/mp4';
+            var blob = new Blob(chunks, { type: type.split(';')[0] });
+            cleanup();
+            if (!blob.size) { reject(new Error('empty')); return; }
+            resolve(blob);
+          };
+          rec.start();
+          drawTimer = setInterval(function () {
+            try {
+              if (video.readyState >= 2) ctx.drawImage(video, 0, 0, cw, ch);
+            } catch (e) {}
+          }, Math.round(1000 / fps));
+          watchTimer = setInterval(function () {
+            if (onRatio && duration > 0) onRatio(Math.min(1, video.currentTime / duration));
+            if (video.ended || video.currentTime >= duration - 0.02) {
+              stop();
+            }
+          }, 150);
+          var stop = function () {
+            try { rec.stop(); } catch (e) {}
+          };
+          video.onended = stop;
+          video.muted = true;
+          var p = video.play();
+          if (p && p.then) {
+            p.then(function () { try { video.muted = false; } catch (e) {} }).catch(function () {});
+          }
+          setTimeout(function () { if (!finished) stop(); }, (duration + 2) * 1000);
+        } catch (e) {
+          fail(e);
+        }
+      }
+      video.onloadeddata = start;
+      video.onerror = function () { fail(new Error('video')); };
+      if (video.readyState >= 2) start();
+    });
+  }
+
   function compressVideo(file, sourceUrl, meta, onRatio) {
     var fallback = function () {
       if (file.size <= VIDEO_MAX_BYTES) return Promise.resolve(file);
       return Promise.reject(new Error('too-big'));
     };
+    var tryRecord = function () {
+      return recordCompressedVideo(sourceUrl, meta, onRatio).catch(function () {
+        return fallback();
+      });
+    };
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (!supportsWebCodecsVideo() || !AC) return fallback();
+    if (!supportsWebCodecsVideo() || !AC) return tryRecord();
     return fetch(file).then(function (resp) {
       return resp.arrayBuffer();
     }).then(function (bytes) {
       var actx = new AC();
       return new Promise(function (resolve, reject) {
         try {
-          actx.decodeAudioData(bytes.slice(0), resolve, reject);
+          var dec = actx.decodeAudioData(bytes.slice(0), resolve, reject);
+          if (dec && dec.catch) dec.catch(function () {});
         } catch (err) {
           reject(err);
         }
@@ -2052,10 +2163,10 @@
         return encodeUserVideo(sourceUrl, meta, audioBuffer, onRatio);
       }).catch(function () {
         try { actx.close(); } catch (err) {}
-        return fallback();
+        return tryRecord();
       });
     }).catch(function () {
-      return fallback();
+      return tryRecord();
     });
   }
 
