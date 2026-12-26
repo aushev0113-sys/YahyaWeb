@@ -1212,22 +1212,66 @@
   }
 
   function sendStoryVideo(blob) {
-    var file = null;
-    if (typeof File !== 'undefined') {
-      try {
-        file = new File([blob], 'yahya-dua.mp4', { type: blob.type || 'video/mp4' });
-      } catch (e) {
-        file = null;
-      }
+    openVideoPreview(blob);
+  }
+
+  function closeVideoPreview() {
+    var overlay = document.getElementById('videoPreview');
+    if (!overlay) return;
+    var videoEl = document.getElementById('videoPreviewEl');
+    if (videoEl && videoEl.src) {
+      try { URL.revokeObjectURL(videoEl.src); } catch (e) {}
     }
-    if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], text: SHARE_CAPTION }).catch(function (error) {
-        if (error && error.name === 'AbortError') return;
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+  }
+
+  function openVideoPreview(blob) {
+    closeVideoPreview();
+    var url = URL.createObjectURL(blob);
+    var overlay = document.createElement('div');
+    overlay.className = 'progress-backdrop';
+    overlay.id = 'videoPreview';
+    overlay.innerHTML =
+      '<div class="progress-card video-preview-card">' +
+        '<video id="videoPreviewEl" class="video-preview-el" controls playsinline preload="metadata"></video>' +
+        '<div class="progress-sub">Видео с озвучкой и логотипом готово</div>' +
+        '<button type="button" class="btn gold" id="videoShareBtn">Поделиться</button>' +
+        '<button type="button" class="btn" id="videoSaveBtn">Сохранить</button>' +
+        '<button type="button" class="btn" id="videoCloseBtn">Закрыть</button>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    var videoEl = document.getElementById('videoPreviewEl');
+    if (videoEl) videoEl.src = url;
+    var shareBtn = document.getElementById('videoShareBtn');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', function () {
+        var file = null;
+        if (typeof File !== 'undefined') {
+          try {
+            file = new File([blob], 'yahya-dua.mp4', { type: blob.type || 'video/mp4' });
+          } catch (e) {
+            file = null;
+          }
+        }
+        if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], text: SHARE_CAPTION }).then(function () {
+            closeVideoPreview();
+          }).catch(function (error) {
+            if (error && error.name === 'AbortError') return;
+            saveVideo(blob);
+          });
+          return;
+        }
         saveVideo(blob);
       });
-      return;
     }
-    saveVideo(blob);
+    var saveBtn = document.getElementById('videoSaveBtn');
+    if (saveBtn) saveBtn.addEventListener('click', function () { saveVideo(blob); });
+    var closeBtn = document.getElementById('videoCloseBtn');
+    if (closeBtn) closeBtn.addEventListener('click', closeVideoPreview);
+    overlay.addEventListener('click', function (event) {
+      if (event.target === overlay) closeVideoPreview();
+    });
   }
 
   function showVideoProgress(text) {
