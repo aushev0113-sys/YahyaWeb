@@ -1,4 +1,4 @@
-var CACHE_NAME = 'yahya-web-v43';
+var CACHE_NAME = 'yahya-web-v44';
 var PRECACHE = [
   './',
   './index.html',
