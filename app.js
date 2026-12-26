@@ -1030,6 +1030,25 @@
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, 1080, 1920);
 
+      // Лёгкий шум поверх градиента — иначе на видео градиент идёт полосками
+      try {
+        var noiseCanvas = document.createElement('canvas');
+        noiseCanvas.width = 540;
+        noiseCanvas.height = 960;
+        var noiseCtx = noiseCanvas.getContext('2d');
+        var noiseData = noiseCtx.createImageData(540, 960);
+        var nd = noiseData.data;
+        for (var ni = 0; ni < nd.length; ni += 4) {
+          var nv = 128 + Math.floor(Math.random() * 97) - 48;
+          nd[ni] = nv;
+          nd[ni + 1] = nv;
+          nd[ni + 2] = nv;
+          nd[ni + 3] = 14;
+        }
+        noiseCtx.putImageData(noiseData, 0, 0);
+        ctx.drawImage(noiseCanvas, 0, 0, 1080, 1920);
+      } catch (e) {}
+
       ctx.strokeStyle = 'rgba(233,195,117,0.35)';
       ctx.lineWidth = 3;
       canvasRoundRect(ctx, 46, 46, 988, 1828, 44);
@@ -1250,7 +1269,11 @@
           } catch (e) {}
         }
         if (!mime) { reject(new Error('mime')); return; }
-        var recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 });
+        var recorder = new MediaRecorder(stream, {
+          mimeType: mime,
+          videoBitsPerSecond: 8000000,
+          audioBitsPerSecond: 128000
+        });
         var chunks = [];
         var timer = null;
         var refresh = null;
