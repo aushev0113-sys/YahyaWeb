@@ -9,6 +9,8 @@
   var VIDEO_MAX_SECONDS = 60;
   var VIDEO_MAX_BYTES = 30 * 1024 * 1024;
   var VIDEO_SOURCE_MAX_BYTES = 300 * 1024 * 1024;
+  var VOICE_MAX_SECONDS = 60;
+  var VOICE_PREFIX = '[[voice]]';
 
   var ICON = {
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
@@ -19,7 +21,11 @@
     image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor"/><path d="m5 17 4.6-4.2 3.2 2.8 2.5-2.2L19.5 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H11l-4.4 3.4a.6.6 0 0 1-1-.5V16H6.5A2.5 2.5 0 0 1 4 13.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4.5 16-3.6-6.2L4 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
+    send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4.5 16-3.6-6.2L4 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    micStop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5Z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/></svg>'
   };
 
   var sb = null;
@@ -27,6 +33,15 @@
   var me = null;
   var config = null;
   var pendingCommunity = null;
+  var voiceRecorder = null;
+  var voiceStream = null;
+  var voiceChunks = [];
+  var voiceTimer = null;
+  var voiceStartedAt = 0;
+  var voiceStartedConv = null;
+  var voiceStarting = false;
+  var voiceAudio = null;
+  var voiceAudioId = null;
 
   var state = {
     ready: false,
@@ -61,6 +76,8 @@
     messages: [],
     chatSending: false,
     chatTimer: null,
+    voiceRecording: false,
+    voiceSending: false,
     profilePosts: [],
     profilePostsBusy: false,
     profilePostsLoaded: false,
@@ -530,6 +547,8 @@
     state.composeImage = null;
     state.composeVideo = null;
     state.composeBusy = false;
+    state.voiceRecording = false;
+    state.voiceSending = false;
     state.prevView = 'feed';
     state.admin = { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] };
   }
@@ -1243,7 +1262,7 @@
 
   function chatRow(c) {
     var o = c.other || {};
-    var preview = c.last ? ((c.last.sender_id === me.id ? 'Вы: ' : '') + c.last.text) : 'Нет сообщений';
+    var preview = c.last ? ((c.last.sender_id === me.id ? 'Вы: ' : '') + messagePreview(c.last.text)) : 'Нет сообщений';
     return '<button type="button" class="card chat-row" data-act="open-chat" data-id="' + esc(c.id) + '">' +
       avatarHtml(o, 'md') +
       '<span class="chat-row-text">' +
@@ -1280,7 +1299,14 @@
       '<div class="chat-messages" id="chatMessages">' + chatMessagesHtml() + '</div>' +
       '<div class="chat-composer">' +
         (allowed
-          ? '<input class="social-input chat-input" id="chatInput" type="text" placeholder="Сообщение…" maxlength="4000" autocomplete="off"><button type="button" class="btn gold chat-send" data-act="send-message" aria-label="Отправить">' + ICON.send + '</button>'
+          ? '<input class="social-input chat-input" id="chatInput" type="text" placeholder="Сообщение…" maxlength="4000" autocomplete="off"' + (state.voiceRecording ? ' hidden' : '') + '>' +
+            '<div class="chat-recording" id="chatRecording"' + (state.voiceRecording ? '' : ' hidden') + '>' +
+              '<span class="chat-rec-dot"></span>' +
+              '<span class="chat-rec-label">Голосовое сообщение…</span>' +
+              '<span class="chat-rec-time" id="chatRecTime">0:00 / 1:00</span>' +
+            '</div>' +
+            '<button type="button" class="btn chat-mic' + (state.voiceRecording ? ' recording' : '') + '" id="chatMicBtn" data-act="voice-toggle" aria-label="' + (state.voiceRecording ? 'Остановить и отправить' : 'Записать голосовое') + '"' + (state.voiceSending ? ' disabled' : '') + '>' + (state.voiceRecording ? ICON.micStop : ICON.mic) + '</button>' +
+            '<button type="button" class="btn gold chat-send" data-act="send-message" aria-label="Отправить"' + (state.voiceRecording ? ' hidden' : '') + '>' + ICON.send + '</button>'
           : '<p class="hint chat-blocked">' + esc(dmHint(o) || 'Сообщения ограничены') + '</p>') +
       '</div>';
     scrollChatToBottom();
@@ -1294,9 +1320,16 @@
     for (var i = 0; i < state.messages.length; i++) {
       var m = state.messages[i];
       var mine = m.sender_id === me.id;
+      var voice = parseVoiceMessage(m.text);
+      var content = voice
+        ? '<div class="voice-msg">' +
+            voicePlayButton(m.id, voice) +
+            '<span class="voice-duration">' + esc(formatVoiceDuration(voice.duration)) + '</span>' +
+          '</div>'
+        : '<div class="bubble-text">' + esc(m.text) + '</div>';
       html += '<div class="bubble-row' + (mine ? ' mine' : '') + '">' +
-        '<div class="bubble' + (mine ? ' mine' : '') + '">' +
-          '<div class="bubble-text">' + esc(m.text) + '</div>' +
+        '<div class="bubble' + (mine ? ' mine' : '') + (voice ? ' voice-bubble' : '') + '">' +
+          content +
           '<div class="bubble-time">' + esc(chatTime(m.created_at)) + '</div>' +
         '</div>' +
       '</div>';
@@ -1722,6 +1755,8 @@
       clearInterval(state.chatTimer);
       state.chatTimer = null;
     }
+    if (state.voiceRecording || voiceRecorder || voiceStarting) cancelVoiceRecording();
+    stopVoicePlayback();
   }
 
   // MARK: - Actions
@@ -3087,7 +3122,7 @@
           '<span class="admin-row-name">' + esc(prof.name || prof.nick || 'Пользователь') + '</span>' +
           '<span class="admin-row-time">' + esc(timeAgo(m.created_at)) + '</span>' +
         '</div>' +
-        '<p class="admin-row-title">' + esc(previewText(m.text, 240)) + '</p>' +
+        '<p class="admin-row-title">' + esc(previewText(messagePreview(m.text), 240)) + '</p>' +
         '<div class="card-actions">' +
           '<button type="button" class="btn small" data-act="admin-delete-message" data-id="' + esc(m.id) + '">Удалить</button>' +
         '</div>' +
@@ -3235,6 +3270,332 @@
     render();
     loadMessages(true);
     startChatPolling();
+  }
+
+  function formatVoiceDuration(sec) {
+    var s = Math.max(0, Math.round(Number(sec) || 0));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  function parseVoiceMessage(text) {
+    var s = String(text || '');
+    if (s.indexOf(VOICE_PREFIX) !== 0) return null;
+    var rest = s.slice(VOICE_PREFIX.length);
+    var sep = rest.indexOf('|');
+    if (sep < 1) return null;
+    var duration = Number(rest.slice(0, sep));
+    var src = rest.slice(sep + 1);
+    if (!src || !/^https?:\/\//i.test(src)) return null;
+    return { duration: isFinite(duration) && duration > 0 ? duration : 1, url: src };
+  }
+
+  function messagePreview(text) {
+    var voice = parseVoiceMessage(text);
+    if (voice) return 'Голосовое сообщение · ' + formatVoiceDuration(voice.duration);
+    return String(text || '');
+  }
+
+  function baseAudioMime(type) {
+    var mime = String(type || '').split(';')[0].trim().toLowerCase();
+    return mime || 'audio/webm';
+  }
+
+  function audioExt(mime) {
+    if (/mp4|m4a|aac/.test(mime)) return 'm4a';
+    if (/ogg/.test(mime)) return 'ogg';
+    if (/mpeg|mp3/.test(mime)) return 'mp3';
+    if (/wav/.test(mime)) return 'wav';
+    return 'webm';
+  }
+
+  function voiceMimeChoice() {
+    if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+    var list = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/aac'];
+    for (var i = 0; i < list.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {}
+    }
+    return '';
+  }
+
+  function voiceRecordingSupported() {
+    return !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function' && window.MediaRecorder);
+  }
+
+  function uploadVoice(blob) {
+    var mime = baseAudioMime(blob.type);
+    var ext = audioExt(mime);
+    var name = me.id + '/voice-' + newId().replace(/-/g, '') + '.' + ext;
+    return sb.storage.from('social').upload(name, blob, {
+      contentType: mime,
+      cacheControl: '31536000',
+      upsert: false
+    }).then(function (res) {
+      if (res.error) throw res.error;
+      var pub = sb.storage.from('social').getPublicUrl(name);
+      return pub.data.publicUrl;
+    });
+  }
+
+  function updateVoiceTimeText(elapsed) {
+    var el = $('chatRecTime');
+    if (el) el.textContent = formatVoiceDuration(elapsed) + ' / ' + formatVoiceDuration(VOICE_MAX_SECONDS);
+  }
+
+  function updateVoiceUi(recording, sending) {
+    var input = $('chatInput');
+    var rec = $('chatRecording');
+    var mic = $('chatMicBtn');
+    var send = document.querySelector('.chat-send');
+    if (input) input.hidden = !!recording;
+    if (rec) rec.hidden = !recording;
+    if (mic) {
+      mic.classList.toggle('recording', !!recording);
+      mic.disabled = !!sending;
+      mic.setAttribute('aria-label', recording ? 'Остановить и отправить' : 'Записать голосовое');
+      mic.innerHTML = recording ? ICON.micStop : ICON.mic;
+    }
+    if (send) send.hidden = !!recording;
+    if (recording) updateVoiceTimeText(0);
+  }
+
+  function stopVoiceTimer() {
+    if (voiceTimer) {
+      clearInterval(voiceTimer);
+      voiceTimer = null;
+    }
+  }
+
+  function startVoiceTimer() {
+    stopVoiceTimer();
+    updateVoiceTimeText(0);
+    voiceTimer = setInterval(function () {
+      var elapsed = (Date.now() - voiceStartedAt) / 1000;
+      updateVoiceTimeText(Math.min(VOICE_MAX_SECONDS, elapsed));
+      if (elapsed >= VOICE_MAX_SECONDS) stopVoiceRecording();
+    }, 250);
+  }
+
+  function stopVoiceTracks() {
+    if (voiceStream) {
+      try { voiceStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      voiceStream = null;
+    }
+  }
+
+  function cancelVoiceRecording() {
+    stopVoiceTimer();
+    var rec = voiceRecorder;
+    voiceRecorder = null;
+    voiceStarting = false;
+    if (rec) {
+      rec.onstop = null;
+      rec.ondataavailable = null;
+      rec.onerror = null;
+      try { if (rec.state !== 'inactive') rec.stop(); } catch (e) {}
+    }
+    stopVoiceTracks();
+    voiceChunks = [];
+    state.voiceRecording = false;
+    updateVoiceUi(false, !!state.voiceSending);
+  }
+
+  function stopVoiceRecording() {
+    if (!voiceRecorder) return;
+    if (voiceRecorder.state === 'inactive') { handleVoiceStop(); return; }
+    try {
+      voiceRecorder.stop();
+    } catch (e) {
+      handleVoiceStop();
+    }
+  }
+
+  function handleVoiceStop() {
+    var rec = voiceRecorder;
+    var elapsed = (Date.now() - voiceStartedAt) / 1000;
+    var mime = (rec && rec.mimeType) || voiceMimeChoice() || 'audio/webm';
+    var blob = new Blob(voiceChunks, { type: baseAudioMime(mime) });
+    var convId = voiceStartedConv;
+    stopVoiceTimer();
+    voiceRecorder = null;
+    voiceChunks = [];
+    voiceStarting = false;
+    stopVoiceTracks();
+    state.voiceRecording = false;
+    if (!blob.size || elapsed < 0.4) {
+      updateVoiceUi(false, false);
+      toast('Слишком короткая запись');
+      return;
+    }
+    var duration = Math.max(1, Math.min(VOICE_MAX_SECONDS, Math.round(elapsed)));
+    sendVoiceMessage(blob, duration, convId);
+  }
+
+  function startVoiceRecording() {
+    if (state.voiceRecording || state.voiceSending || voiceStarting || !state.activeChatId) return;
+    if (!voiceRecordingSupported()) {
+      toast('Запись с микрофона не поддерживается');
+      return;
+    }
+    voiceStarting = true;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      voiceStream = stream;
+      if (!voiceStarting || state.view !== 'chat' || !state.activeChatId) {
+        voiceStarting = false;
+        stopVoiceTracks();
+        updateVoiceUi(false, !!state.voiceSending);
+        return;
+      }
+      var mime = voiceMimeChoice();
+      var recorder = null;
+      try {
+        recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      } catch (e) {
+        try { recorder = new MediaRecorder(stream); } catch (e2) {
+          voiceStarting = false;
+          stopVoiceTracks();
+          toast('Запись с микрофона не поддерживается');
+          return;
+        }
+      }
+      voiceRecorder = recorder;
+      voiceChunks = [];
+      voiceStartedAt = Date.now();
+      voiceStartedConv = state.activeChatId;
+      recorder.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size) voiceChunks.push(ev.data);
+      };
+      recorder.onstop = function () { handleVoiceStop(); };
+      recorder.onerror = function () {
+        cancelVoiceRecording();
+        toast('Не удалось записать голосовое');
+      };
+      try {
+        recorder.start();
+      } catch (e3) {
+        cancelVoiceRecording();
+        toast('Не удалось начать запись');
+        return;
+      }
+      voiceStarting = false;
+      state.voiceRecording = true;
+      updateVoiceUi(true, false);
+      startVoiceTimer();
+    }).catch(function (err) {
+      voiceStarting = false;
+      var name = err && err.name ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') toast('Разрешите доступ к микрофону');
+      else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') toast('Микрофон не найден');
+      else toast('Не удалось начать запись');
+    });
+  }
+
+  function toggleVoiceRecording() {
+    if (state.voiceSending || voiceStarting) return;
+    if (state.voiceRecording) stopVoiceRecording();
+    else startVoiceRecording();
+  }
+
+  function sendVoiceMessage(blob, duration, convId) {
+    if (!me || !convId) return;
+    state.voiceSending = true;
+    updateVoiceUi(false, true);
+    uploadVoice(blob).then(function (url) {
+      var marker = VOICE_PREFIX + duration + '|' + url;
+      return sb.from('social_messages')
+        .insert({ conversation_id: convId, sender_id: me.id, text: marker })
+        .select('id, conversation_id, sender_id, text, created_at, read_at')
+        .single();
+    }).then(function (res) {
+      state.voiceSending = false;
+      updateVoiceUi(false, false);
+      if (res && res.error) {
+        var msg = res.error.message || '';
+        toast(/row-level security/i.test(msg) ? 'Пользователь ограничил личные сообщения' : 'Не удалось отправить голосовое');
+        return;
+      }
+      if (!res || !res.data) return;
+      if (state.view !== 'chat' || state.activeChatId !== convId) return;
+      state.messages.push(res.data);
+      renderChatMessages();
+      scrollChatToBottom();
+      loadMessages(false);
+    }).catch(function () {
+      state.voiceSending = false;
+      updateVoiceUi(false, false);
+      toast('Не удалось отправить голосовое');
+    });
+  }
+
+  function isVoicePlaying(id) {
+    return !!(voiceAudio && voiceAudioId === id && !voiceAudio.paused && !voiceAudio.ended);
+  }
+
+  function voicePlayButton(id, voice) {
+    var playing = isVoicePlaying(id);
+    return '<button type="button" class="voice-play' + (playing ? ' playing' : '') + '" data-act="play-voice" data-id="' + esc(id) + '" data-src="' + esc(voice.url) + '" aria-label="' + (playing ? 'Пауза' : 'Воспроизвести') + '">' + (playing ? ICON.pause : ICON.play) + '</button>';
+  }
+
+  function updateVoiceBtn(id, playing) {
+    var btn = document.querySelector('[data-act="play-voice"][data-id="' + id + '"]');
+    if (!btn) return;
+    btn.classList.toggle('playing', !!playing);
+    btn.innerHTML = playing ? ICON.pause : ICON.play;
+    btn.setAttribute('aria-label', playing ? 'Пауза' : 'Воспроизвести');
+  }
+
+  function stopVoicePlayback() {
+    if (!voiceAudio) return;
+    var audio = voiceAudio;
+    var id = voiceAudioId;
+    voiceAudio = null;
+    voiceAudioId = null;
+    audio.onplay = null;
+    audio.onpause = null;
+    audio.onended = null;
+    audio.onerror = null;
+    try { audio.pause(); audio.currentTime = 0; } catch (e) {}
+    if (id) updateVoiceBtn(id, false);
+  }
+
+  function toggleVoicePlayback(btn) {
+    var id = btn.getAttribute('data-id');
+    var src = btn.getAttribute('data-src');
+    if (!id || !src) return;
+    if (voiceAudio && voiceAudioId === id) {
+      if (voiceAudio.paused || voiceAudio.ended) {
+        if (voiceAudio.ended) { try { voiceAudio.currentTime = 0; } catch (e) {} }
+        var p = voiceAudio.play();
+        if (p && p.catch) p.catch(function () { toast('Не удалось воспроизвести'); });
+      } else {
+        voiceAudio.pause();
+      }
+      return;
+    }
+    stopVoicePlayback();
+    var audio = new Audio(src);
+    voiceAudio = audio;
+    voiceAudioId = id;
+    audio.onplay = function () { updateVoiceBtn(id, true); };
+    audio.onpause = function () { updateVoiceBtn(id, false); };
+    audio.onended = function () {
+      voiceAudio = null;
+      voiceAudioId = null;
+      updateVoiceBtn(id, false);
+    };
+    audio.onerror = function () {
+      voiceAudio = null;
+      voiceAudioId = null;
+      updateVoiceBtn(id, false);
+      toast('Не удалось воспроизвести голосовое');
+    };
+    var pr = audio.play();
+    if (pr && pr.catch) pr.catch(function () {
+      voiceAudio = null;
+      voiceAudioId = null;
+      updateVoiceBtn(id, false);
+    });
   }
 
   function sendMessage() {
@@ -3400,6 +3761,8 @@
       return;
     }
     if (act === 'send-message') { sendMessage(); return; }
+    if (act === 'voice-toggle') { toggleVoiceRecording(); return; }
+    if (act === 'play-voice') { toggleVoicePlayback(el); return; }
     if (act === 'visibility') {
       var v = el.getAttribute('data-v');
       if (v && v !== me.visibility) updateMe({ visibility: v }, 'Видимость сохранена');
