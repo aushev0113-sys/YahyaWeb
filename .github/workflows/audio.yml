@@ -1,4 +1,4 @@
-name: Dua audio audit
+name: Fix dua audio
 
 on:
   push:
@@ -6,10 +6,10 @@ on:
       - .github/workflows/audio.yml
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  audit:
+  fix:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,33 +17,36 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install --quiet faster-whisper
-      - name: Report boundaries
+      - name: Cut extra intro and outro
+        run: |
+          cd assets/duas
+          ffmpeg -y -i beneficial.mp3 -ss 0 -to 9.7 -c:a libmp3lame -q:a 4 /tmp/b.mp3 && mv /tmp/b.mp3 beneficial.mp3
+          ffmpeg -y -i istighfar.mp3 -ss 0 -to 4.4 -c:a libmp3lame -q:a 4 /tmp/i.mp3 && mv /tmp/i.mp3 istighfar.mp3
+          ffmpeg -y -i salawat.mp3 -ss 9.2 -to 36.9 -c:a libmp3lame -q:a 4 /tmp/s.mp3 && mv /tmp/s.mp3 salawat.mp3
+          ffmpeg -y -i guidance.mp3 -ss 0 -to 11.9 -c:a libmp3lame -q:a 4 /tmp/g.mp3 && mv /tmp/g.mp3 guidance.mp3
+          for f in beneficial.mp3 istighfar.mp3 salawat.mp3 guidance.mp3; do
+            echo "=== $f"
+            ffprobe -v error -show_entries format=duration -of default=nw=1 "$f"
+          done
+      - name: Commit fixed audio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/duas
+          git commit -m "Trim intro and outro from dua audio" || echo "no changes"
+          git push
+      - name: Verify transcription
         run: |
           python3 - <<'PY'
           from faster_whisper import WhisperModel
-          import subprocess, re, sys, numpy as np
+          import subprocess, sys, numpy as np
           def load(path):
               raw = subprocess.check_output(['ffmpeg','-v','error','-i',path,'-f','s16le','-ac','1','-ar','16000','-'])
               return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-          for f in ['beneficial','istighfar','salawat']:
-              path = f'assets/duas/{f}.mp3'
-              dur = float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',path]).decode().strip())
-              out = subprocess.run(['ffmpeg','-hide_banner','-nostats','-i',path,'-af','silencedetect=noise=-32dB:d=0.15','-f','null','-'], capture_output=True, text=True).stderr
-              starts = [float(x) for x in re.findall(r'silence_start: ([0-9.]+)', out)]
-              ends = [float(x) for x in re.findall(r'silence_end: ([0-9.]+)', out)]
-              segs, cur = [], 0.0
-              for i, s in enumerate(starts):
-                  e = ends[i] if i < len(ends) else dur
-                  if s > cur + 0.15:
-                      segs.append((round(cur,2), round(s,2)))
-                  cur = max(cur, e)
-              if dur > cur + 0.15:
-                  segs.append((round(cur,2), round(dur,2)))
-              print(f"=== {f} dur={dur:.2f} segs={segs}")
           model = WhisperModel("small", device="cpu", compute_type="int8")
-          segments, info = model.transcribe(load('assets/duas/guidance.mp3'), language="ar", beam_size=1, word_timestamps=True)
-          for s in segments:
-              for w in s.words or []:
-                  print(f"{w.start:.2f}-{w.end:.2f} {w.word}")
+          for f in ['beneficial','istighfar','salawat','guidance']:
+              segments, info = model.transcribe(load(f'assets/duas/{f}.mp3'), language="ar", beam_size=1)
+              text = " ".join(s.text.strip() for s in segments)
+              print(f"=== {f} dur={info.duration:.1f} :: {text}")
           sys.exit(1)
           PY
