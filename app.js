@@ -1230,7 +1230,32 @@
     saveVideo(blob);
   }
 
-  function recordStoryVideo(canvas, audioUrl, audioCtx) {
+  function showVideoProgress(text) {
+    hideVideoProgress();
+    var overlay = document.createElement('div');
+    overlay.className = 'progress-backdrop';
+    overlay.id = 'videoProgress';
+    overlay.innerHTML =
+      '<div class="progress-card">' +
+        '<div class="progress-spinner"></div>' +
+        '<div class="progress-text" id="videoProgressText"></div>' +
+        '<div class="progress-sub">Так видео будет с озвучкой и логотипом</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    setVideoProgressText(text || 'Создаём видео с озвучкой…');
+  }
+
+  function setVideoProgressText(text) {
+    var el = document.getElementById('videoProgressText');
+    if (el) el.textContent = text;
+  }
+
+  function hideVideoProgress() {
+    var el = document.getElementById('videoProgress');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  function recordStoryVideo(canvas, audioUrl, audioCtx, onProgress) {
     return new Promise(function (resolve, reject) {
       if (!audioUrl || !canvas.captureStream || typeof MediaRecorder === 'undefined') {
         reject(new Error('unsupported'));
@@ -1248,6 +1273,7 @@
         });
       }).then(function (audioBuffer) {
         var duration = Math.max(1, Math.min(audioBuffer.duration, 45));
+        if (onProgress) onProgress(duration);
         var stream = canvas.captureStream(30);
         var destination = ctx.createMediaStreamDestination();
         var source = ctx.createBufferSource();
@@ -1328,16 +1354,48 @@
     } catch (e) {
       audioCtx = null;
     }
-    toast('Готовим видео с озвучкой…');
+    showVideoProgress('Создаём видео с озвучкой…');
+    var safety = setTimeout(function () {
+      hideVideoProgress();
+      toast('Видео не получилось — попробуйте ещё раз');
+    }, 60000);
     createStoryCanvas('dua', item).then(function (canvas) {
       if (!canvas) {
+        clearTimeout(safety);
+        hideVideoProgress();
         toast('Не удалось создать картинку');
         return;
       }
-      return recordStoryVideo(canvas, audioUrl, audioCtx).then(function (blob) {
+      var countdown = null;
+      return recordStoryVideo(canvas, audioUrl, audioCtx, function (duration) {
+        var left = Math.ceil(duration);
+        setVideoProgressText('Создаём видео с озвучкой… ' + left + ' с');
+        countdown = setInterval(function () {
+          left -= 1;
+          if (left > 0) {
+            setVideoProgressText('Создаём видео с озвучкой… ' + left + ' с');
+          } else {
+            setVideoProgressText('Почти готово…');
+            if (countdown) {
+              clearInterval(countdown);
+              countdown = null;
+            }
+          }
+        }, 1000);
+      }).then(function (blob) {
+        if (countdown) clearInterval(countdown);
+        clearTimeout(safety);
+        hideVideoProgress();
         sendStoryVideo(blob);
+      }, function (error) {
+        if (countdown) clearInterval(countdown);
+        clearTimeout(safety);
+        hideVideoProgress();
+        throw error;
       });
     }).catch(function () {
+      clearTimeout(safety);
+      hideVideoProgress();
       toast('Видео не получилось — поделимся фото');
       shareStoryPhoto('dua', item);
     });

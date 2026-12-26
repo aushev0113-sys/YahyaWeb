@@ -1531,3 +1531,53 @@ a.sponsor-detail-value {
   white-space: nowrap;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
 }
+
+
+/* Creating video progress */
+.progress-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.progress-card {
+  background: #0b2118;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 300px;
+  text-align: center;
+}
+
+.progress-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(233, 195, 117, 0.25);
+  border-top-color: var(--gold);
+  animation: progressSpin 1s linear infinite;
+}
+
+@keyframes progressSpin {
+  to { transform: rotate(360deg); }
+}
+
+.progress-text {
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.progress-sub {
+  color: rgba(244, 241, 234, 0.7);
+  font-size: 12px;
+}
