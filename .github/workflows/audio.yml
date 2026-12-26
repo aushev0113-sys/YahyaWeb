@@ -17,19 +17,33 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install --quiet faster-whisper
-      - name: Transcribe dua audio
+      - name: Report boundaries
         run: |
           python3 - <<'PY'
           from faster_whisper import WhisperModel
-          import subprocess, glob, sys, numpy as np
+          import subprocess, re, sys, numpy as np
           def load(path):
               raw = subprocess.check_output(['ffmpeg','-v','error','-i',path,'-f','s16le','-ac','1','-ar','16000','-'])
               return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+          for f in ['beneficial','istighfar','salawat']:
+              path = f'assets/duas/{f}.mp3'
+              dur = float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',path]).decode().strip())
+              out = subprocess.run(['ffmpeg','-hide_banner','-nostats','-i',path,'-af','silencedetect=noise=-32dB:d=0.15','-f','null','-'], capture_output=True, text=True).stderr
+              starts = [float(x) for x in re.findall(r'silence_start: ([0-9.]+)', out)]
+              ends = [float(x) for x in re.findall(r'silence_end: ([0-9.]+)', out)]
+              segs, cur = [], 0.0
+              for i, s in enumerate(starts):
+                  e = ends[i] if i < len(ends) else dur
+                  if s > cur + 0.15:
+                      segs.append((round(cur,2), round(s,2)))
+                  cur = max(cur, e)
+              if dur > cur + 0.15:
+                  segs.append((round(cur,2), round(dur,2)))
+              print(f"=== {f} dur={dur:.2f} segs={segs}")
           model = WhisperModel("small", device="cpu", compute_type="int8")
-          for f in sorted(glob.glob('assets/duas/*.mp3')):
-              audio = load(f)
-              segments, info = model.transcribe(audio, language="ar", beam_size=1)
-              text = " ".join(s.text.strip() for s in segments)
-              print(f"=== {f.split('/')[-1]} dur={info.duration:.1f} :: {text}")
+          segments, info = model.transcribe(load('assets/duas/guidance.mp3'), language="ar", beam_size=1, word_timestamps=True)
+          for s in segments:
+              for w in s.words or []:
+                  print(f"{w.start:.2f}-{w.end:.2f} {w.word}")
           sys.exit(1)
           PY
