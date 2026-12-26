@@ -189,7 +189,8 @@
       arabic: 'يَا أَيُّهَا الَّذِينَ آمَنُوا كُتِبَ عَلَيْكُمُ الصِّيَامُ كَمَا كُتِبَ عَلَى الَّذِينَ مِنْ قَبْلِكُمْ لَعَلَّكُمْ تَتَّقُونَ',
       transcription: 'Йа айюхал-лязина аману кутиба ‘аляйкумус-сыям, кама кутиба ‘аляль-лязина мин кабликум, ля‘аллякум таттакун.',
       translation: 'О те, которые уверовали! Вам предписан пост, подобно тому, как он был предписан тем, кто был до вас, — быть может, вы устережётесь.',
-      source: 'Коран, 2:183 · сура «Аль-Бакара» (Корова)'
+      source: 'Коран, 2:183 · сура «Аль-Бакара» (Корова)',
+      localAudio: 'assets/ayah-2-183.mp3'
     }
   ];
 
@@ -928,7 +929,9 @@
       if (!featured) return;
       var ayatUrl = 'https://everyayah.com/data/Alafasy_128kbps/' +
         ('00' + featured.sura).slice(-3) + ('00' + featured.ayah).slice(-3) + '.mp3';
-      playAudioQueue(key, [ayatUrl], function () {
+      var ayatUrls = [ayatUrl];
+      if (featured.localAudio) ayatUrls.unshift(featured.localAudio);
+      playAudioQueue(key, ayatUrls, function () {
         speakText(key, featured.translation);
       });
       return;
