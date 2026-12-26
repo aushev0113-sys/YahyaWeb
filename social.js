@@ -16,6 +16,8 @@
   var EDITED_MARK = '[[edited]]';
   var REACTION_PREFIX = '[[reaction]]';
   var REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  var POLL_MARK = '\n[[poll]]';
+  var POLL_VOTE_PREFIX = '[[pollvote]]';
 
   var ICON = {
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
@@ -65,6 +67,7 @@
   var mentionEnd = 0;
   var mentionCache = {};
   var searchTimer = null;
+  var pollBusy = false;
 
   var state = {
     ready: false,
@@ -77,6 +80,7 @@
     composeText: '',
     composeImage: null,
     composeVideo: null,
+    composePoll: null,
     composeBusy: false,
     feed: [],
     feedBusy: false,
@@ -593,7 +597,9 @@
     state.composeText = '';
     state.composeImage = null;
     state.composeVideo = null;
+    state.composePoll = null;
     state.composeBusy = false;
+    pollBusy = false;
     state.voiceRecording = false;
     state.voiceSending = false;
     state.notifications = [];
@@ -965,9 +971,11 @@
         (state.composeVideo
           ? '<div class="compose-photo compose-video"><video class="compose-video-el" src="' + esc(state.composeVideo.url) + '" controls playsinline preload="metadata"></video><button type="button" class="icon-btn plain compose-remove" data-act="remove-compose-video" aria-label="Убрать видео">✕</button></div>'
           : '') +
+        pollComposerHtml() +
         '<div class="compose-row">' +
           '<button type="button" class="btn small" data-act="pick-compose-image">' + ICON.image + '<span>Фото</span></button>' +
           '<button type="button" class="btn small" data-act="pick-compose-video">' + ICON.video + '<span>Видео</span></button>' +
+          '<button type="button" class="btn small' + (state.composePoll ? ' active' : '') + '" data-act="open-poll">Опрос</button>' +
           '<span class="hint compose-vis">Видно: ' + esc(visibilityLabel(me.visibility)) + '</span>' +
           '<button type="button" class="btn gold small" data-act="publish"' + (state.composeBusy ? ' disabled' : '') + '>' + (state.composeBusy ? 'Публикуем…' : 'Опубликовать') + '</button>' +
         '</div>' +
@@ -997,6 +1005,30 @@
     if (!state.feedLoaded && !state.feedBusy) loadFeed(true);
   }
 
+  function pollComposerHtml() {
+    var poll = state.composePoll;
+    if (!poll) return '';
+    var html = '<div class="poll-editor">' +
+      '<div class="poll-editor-head">' +
+        '<span class="eyebrow" style="margin:0">Опрос</span>' +
+        '<button type="button" class="link-btn small" data-act="remove-poll">Убрать</button>' +
+      '</div>' +
+      '<input class="social-input" id="pollQuestion" type="text" maxlength="200" placeholder="Вопрос опроса" autocomplete="off" value="' + esc(poll.q) + '">';
+    for (var i = 0; i < poll.options.length; i++) {
+      html += '<div class="poll-option-row">' +
+        '<input class="social-input" id="pollOption-' + i + '" type="text" maxlength="100" placeholder="Вариант ' + (i + 1) + '" autocomplete="off" value="' + esc(poll.options[i]) + '">' +
+        (poll.options.length > 2
+          ? '<button type="button" class="icon-btn plain" data-act="remove-poll-option" data-v="' + i + '" aria-label="Убрать вариант">✕</button>'
+          : '') +
+      '</div>';
+    }
+    if (poll.options.length < 4) {
+      html += '<button type="button" class="btn small" data-act="add-poll-option">+ Добавить вариант</button>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function isVideoUrl(url) {
     return /\.(mp4|mov|m4v|webm|3gp)(\?|#|$)/i.test(String(url || ''));
   }
@@ -1012,6 +1044,46 @@
       return '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">';
     }
     return '';
+  }
+
+  function votesWord(n) {
+    var m10 = n % 10;
+    var m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return 'голос';
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'голоса';
+    return 'голосов';
+  }
+
+  function pollHtml(post) {
+    var poll = post && post.poll;
+    if (!poll) return '';
+    var options = poll.options || [];
+    var votes = post.pollVotes || [];
+    var total = 0;
+    for (var v = 0; v < options.length; v++) total += votes[v] || 0;
+    var myVote = typeof post.pollMyVote === 'number' ? post.pollMyVote : -1;
+    var voted = myVote >= 0;
+    var html = '<div class="poll-box" data-poll="' + esc(post.id) + '">' +
+      '<div class="poll-question">' + esc(poll.question) + '</div>';
+    for (var i = 0; i < options.length; i++) {
+      var count = votes[i] || 0;
+      var pct = total > 0 ? Math.round(count * 100 / total) : 0;
+      if (voted) {
+        html += '<button type="button" class="poll-option poll-result' + (i === myVote ? ' mine' : '') + '" data-act="poll-vote" data-post="' + esc(post.id) + '" data-v="' + i + '">' +
+          '<span class="poll-fill" style="width:' + pct + '%"></span>' +
+          '<span class="poll-label">' + esc(options[i]) + '</span>' +
+          '<span class="poll-pct">' + pct + '%</span>' +
+        '</button>';
+      } else {
+        html += '<button type="button" class="poll-option" data-act="poll-vote" data-post="' + esc(post.id) + '" data-v="' + i + '">' +
+          '<span class="poll-radio"></span>' +
+          '<span class="poll-label">' + esc(options[i]) + '</span>' +
+        '</button>';
+      }
+    }
+    html += '<div class="poll-foot">' + (voted ? (total + ' ' + votesWord(total)) : 'Нажмите на вариант ответа') + '</div>';
+    html += '</div>';
+    return html;
   }
 
   function postCard(post) {
@@ -1043,6 +1115,7 @@
       '</div></div>';
     }
     var contentHtml = '';
+    var pollContent = pollHtml(post);
     if (isRepost) {
       var ra = post.repostAuthor;
       contentHtml = '<p class="repost-label">Репост</p>' +
@@ -1059,10 +1132,12 @@
               '</div>'
             : '') +
           (post.text ? '<p class="post-text">' + linkifyMentions(post.text) + '</p>' : '') +
+          pollContent +
           mediaHtml(post) +
         '</div>';
     } else {
       contentHtml = (post.text ? '<p class="post-text">' + linkifyMentions(post.text) + '</p>' : '') +
+        pollContent +
         mediaHtml(post);
     }
     var repostTarget = isRepost ? post.repostOf : post.id;
@@ -1490,7 +1565,7 @@
     var prof = row.social_profiles || {};
     var likes = row.social_likes || [];
     var comments = row.social_comments || [];
-    var parsedText = parseEditedText(row.text);
+    var parsedPost = parsePostText(row.text);
     var repostAuthor = null;
     if (row.repost_author_id) {
       var rp = row.repost_author || {};
@@ -1504,11 +1579,41 @@
     }
     var media = row.image_url || '';
     var isVideo = isVideoUrl(media);
+    var pollVotes = [];
+    var pollMyVote = -1;
+    var commentCount = 0;
+    if (parsedPost.poll) {
+      pollVotes = parsedPost.poll.options.map(function () { return 0; });
+    }
+    var voteByUser = {};
+    (comments || []).forEach(function (c) {
+      if (!c) return;
+      var voteIdx = parsePollVote(c.text);
+      if (voteIdx === null) { commentCount++; return; }
+      if (!parsedPost.poll || voteIdx >= pollVotes.length) return;
+      var voterId = c.author_id || '';
+      if (!voterId) return;
+      var prev = voteByUser[voterId];
+      if (!prev || (new Date(c.created_at).getTime() || 0) >= (new Date(prev.created_at).getTime() || 0)) {
+        voteByUser[voterId] = { index: voteIdx, created_at: c.created_at };
+      }
+    });
+    if (parsedPost.poll) {
+      Object.keys(voteByUser).forEach(function (voterId) {
+        var v = voteByUser[voterId];
+        if (v.index >= 0 && v.index < pollVotes.length) pollVotes[v.index]++;
+        if (me && voterId === me.id) pollMyVote = v.index;
+      });
+    }
     return {
       id: row.id,
       authorId: row.author_id,
-      text: parsedText.text,
-      edited: parsedText.edited,
+      text: parsedPost.text,
+      edited: parsedPost.edited,
+      poll: parsedPost.poll,
+      pollSuffix: parsedPost.pollSuffix,
+      pollVotes: pollVotes,
+      pollMyVote: pollMyVote,
       imageUrl: isVideo ? '' : media,
       videoUrl: isVideo ? media : '',
       repostOf: row.repost_of || null,
@@ -1522,7 +1627,7 @@
         avatar_url: prof.avatar_url || ''
       },
       likeIds: likes.map(function (x) { return x.user_id; }),
-      commentsCount: comments.length
+      commentsCount: commentCount
     };
   }
 
@@ -1534,7 +1639,38 @@
     return { text: s, edited: false };
   }
 
-  var POST_FIELDS = 'id, author_id, text, image_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
+  function parsePollVote(text) {
+    var s = String(text || '');
+    if (s.indexOf(POLL_VOTE_PREFIX) !== 0) return null;
+    var rest = s.slice(POLL_VOTE_PREFIX.length);
+    if (!/^\d+$/.test(rest)) return null;
+    var idx = Number(rest);
+    return idx >= 0 && idx <= 3 ? idx : null;
+  }
+
+  function parsePollContent(text) {
+    var s = String(text || '');
+    var idx = s.indexOf(POLL_MARK);
+    if (idx === -1) return { text: s, poll: null, pollSuffix: '' };
+    var clean = s.slice(0, idx);
+    var suffix = s.slice(idx);
+    var poll = null;
+    try {
+      var data = JSON.parse(s.slice(idx + POLL_MARK.length));
+      var question = data && typeof data.q === 'string' ? data.q.trim() : '';
+      var opts = data && Array.isArray(data.o) ? data.o.filter(function (x) { return typeof x === 'string' && x.trim(); }).slice(0, 4) : [];
+      if (question && opts.length >= 2) poll = { question: question.slice(0, 200), options: opts.map(function (x) { return x.trim().slice(0, 100); }) };
+    } catch (e) { poll = null; }
+    return { text: clean, poll: poll, pollSuffix: suffix };
+  }
+
+  function parsePostText(raw) {
+    var ed = parseEditedText(raw);
+    var po = parsePollContent(ed.text);
+    return { text: po.text, edited: ed.edited, poll: po.poll, pollSuffix: po.pollSuffix };
+  }
+
+  var POST_FIELDS = 'id, author_id, text, image_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id, author_id, text, created_at)';
 
   function loadFeed(reset) {
     if (state.feedBusy || !me) return;
@@ -1683,12 +1819,15 @@
   function loadComments(postId) {
     sb.from('social_comments')
       .select('id, post_id, author_id, text, created_at, social_profiles!social_comments_author_id_fkey(nick, name, avatar_url)')
+      .not('text', 'like', POLL_VOTE_PREFIX + '%')
       .eq('post_id', postId)
       .order('created_at', { ascending: true })
       .limit(100)
       .then(function (res) {
         if (res.error) { toast('Не удалось загрузить комментарии'); return; }
-        var rows = (res.data || []).map(function (row) {
+        var rows = (res.data || []).filter(function (row) {
+          return parsePollVote(row.text) === null;
+        }).map(function (row) {
           var p = row.social_profiles || {};
           return {
             id: row.id,
@@ -2526,9 +2665,38 @@
   function publishPost() {
     if (state.composeBusy) return;
     var text = String(state.composeText || '').trim();
-    if (!text && !state.composeImage && !state.composeVideo) {
+    var poll = null;
+    if (state.composePoll) {
+      var pq = String(state.composePoll.q || '').trim();
+      var optsRaw = state.composePoll.options || [];
+      if (!pq) {
+        toast('Введите вопрос опроса');
+        return;
+      }
+      if (optsRaw.length < 2 || optsRaw.length > 4) {
+        toast('В опросе должно быть от 2 до 4 вариантов');
+        return;
+      }
+      var opts = [];
+      for (var pi = 0; pi < optsRaw.length; pi++) {
+        var opt = String(optsRaw[pi] || '').trim();
+        if (!opt) {
+          toast('Заполните все варианты опроса');
+          return;
+        }
+        opts.push(opt.slice(0, 100));
+      }
+      poll = { q: pq.slice(0, 200), o: opts };
+    }
+    if (!text && !state.composeImage && !state.composeVideo && !poll) {
       toast('Напишите что-нибудь или добавьте фото или видео');
       return;
+    }
+    var textToStore = text;
+    if (poll) {
+      var pollSuffix = POLL_MARK + JSON.stringify(poll);
+      var maxText = Math.max(0, 4000 - pollSuffix.length);
+      textToStore = text.slice(0, maxText) + pollSuffix;
     }
     state.composeBusy = true;
     render();
@@ -2548,7 +2716,7 @@
     chain.then(function () {
       return sb.from('social_posts').insert({
         author_id: me.id,
-        text: text,
+        text: textToStore,
         image_url: imageUrl || videoUrl || null
       }).select('id').single();
     }).then(function (res) {
@@ -2563,6 +2731,7 @@
       state.composeText = '';
       state.composeImage = null;
       state.composeVideo = null;
+      state.composePoll = null;
       toast('Опубликовано');
       state.profilePostsLoaded = false;
       loadFeed(true);
@@ -2571,6 +2740,53 @@
       toast('Не удалось опубликовать');
       render();
     });
+  }
+
+  function applyPollVote(postId, index) {
+    eachPost(postId, function (p) {
+      if (!p.poll) return;
+      var votes = p.pollVotes ? p.pollVotes.slice() : [];
+      while (votes.length < p.poll.options.length) votes.push(0);
+      if (typeof p.pollMyVote === 'number' && p.pollMyVote >= 0 && p.pollMyVote < votes.length) {
+        votes[p.pollMyVote] = Math.max(0, votes[p.pollMyVote] - 1);
+      }
+      if (index >= 0 && index < votes.length) votes[index] = (votes[index] || 0) + 1;
+      p.pollVotes = votes;
+      p.pollMyVote = index;
+    });
+  }
+
+  function pollVote(postId, index) {
+    var post = getPost(postId);
+    if (!post || !post.poll || !me) return;
+    var options = post.poll.options || [];
+    if (!isFinite(index) || index < 0 || index >= options.length) return;
+    if (post.pollMyVote === index) return;
+    if (pollBusy) return;
+    pollBusy = true;
+    var changed = post.pollMyVote >= 0;
+    var marker = POLL_VOTE_PREFIX + index;
+    sb.from('social_comments')
+      .delete()
+      .eq('post_id', postId)
+      .eq('author_id', me.id)
+      .like('text', POLL_VOTE_PREFIX + '%')
+      .then(function (delRes) {
+        if (delRes && delRes.error) throw delRes.error;
+        return sb.from('social_comments').insert({ post_id: postId, author_id: me.id, text: marker });
+      }).then(function (res) {
+        pollBusy = false;
+        if (res && res.error) {
+          toast('Не удалось проголосовать');
+          return;
+        }
+        applyPollVote(postId, index);
+        toast(changed ? 'Голос изменён' : 'Голос учтён');
+        render();
+      }).catch(function () {
+        pollBusy = false;
+        toast('Нет связи с сервером');
+      });
   }
 
   function deletePost(postId) {
@@ -2872,7 +3088,7 @@
   }
 
   function applyPostEdit(postId, rawText) {
-    var parsed = parseEditedText(rawText);
+    var parsed = parsePostText(rawText);
     eachPost(postId, function (p) {
       p.text = parsed.text;
       p.edited = parsed.edited;
@@ -2891,14 +3107,16 @@
     if (!post || post.authorId !== me.id) return;
     var area = $('editPostText');
     var text = area ? String(area.value || '').trim() : '';
-    var hasMedia = !!(post.imageUrl || post.videoUrl || post.repostOf);
+    var hasMedia = !!(post.imageUrl || post.videoUrl || post.repostOf || post.poll);
     if (!text && !hasMedia) {
       toast('Введите текст записи');
       return;
     }
     if (postEditBusy) return;
     postEditBusy = true;
-    var raw = EDITED_MARK + text.slice(0, 4000 - EDITED_MARK.length);
+    var suffix = post.pollSuffix || '';
+    var maxText = Math.max(0, 4000 - EDITED_MARK.length - suffix.length);
+    var raw = EDITED_MARK + text.slice(0, maxText) + suffix;
     sb.from('social_posts')
       .update({ text: raw })
       .eq('id', postId)
@@ -2990,7 +3208,7 @@
             return sb.from('social_posts')
               .insert({
                 author_id: me.id,
-                text: parseEditedText(orig.text).text || '',
+                text: parsePostText(orig.text).text || '',
                 image_url: orig.image_url || null,
                 repost_of: realId,
                 repost_author_id: orig.author_id
@@ -3178,7 +3396,7 @@
             if (r.target_kind === 'post') {
               kindLabel = 'Запись';
               var p = posts[r.target_id];
-              var pText = p ? parseEditedText(p.text).text : '';
+              var pText = p ? parsePostText(p.text).text : '';
               target = p
                 ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: pText || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : '[без текста]')) }
                 : { exists: false, text: 'Запись уже удалена' };
@@ -3355,7 +3573,7 @@
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var prof = p.social_profiles || {};
-      var pText = parseEditedText(p.text).text;
+      var pText = parsePostText(p.text).text;
       var text = pText || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]')));
       html += '<div class="card admin-row">' +
         '<div class="admin-row-head">' +
@@ -4428,6 +4646,7 @@
         });
         (p.social_comments || []).forEach(function (c) {
           if (!c || c.author_id === uid) return;
+          if (parsePollVote(c.text) !== null) return;
           actorIds[c.author_id] = true;
           events.push({ id: 'comment:' + c.id, kind: 'comment', createdAt: c.created_at, actorId: c.author_id, postId: p.id, read: false });
         });
@@ -4679,7 +4898,7 @@
   function bookmarkCard(post) {
     var a = post.author || {};
     var name = a.name || a.nick || 'Пользователь';
-    var text = post.text || (post.videoUrl ? 'Запись с видео' : (post.imageUrl ? 'Запись с фото' : 'Запись без текста'));
+    var text = post.text || (post.poll ? post.poll.question : (post.videoUrl ? 'Запись с видео' : (post.imageUrl ? 'Запись с фото' : 'Запись без текста')));
     return '<div class="card bookmark-card">' +
       '<div class="bookmark-body">' +
         '<p class="post-text' + (post.text ? '' : ' muted') + '">' + linkifyMentions(text) + '</p>' +
@@ -4781,7 +5000,7 @@
 
   function searchPostRow(post) {
     var a = post.author || {};
-    var text = post.text || (post.videoUrl ? 'Запись с видео' : (post.imageUrl ? 'Запись с фото' : 'Запись без текста'));
+    var text = post.text || (post.poll ? post.poll.question : (post.videoUrl ? 'Запись с видео' : (post.imageUrl ? 'Запись с фото' : 'Запись без текста')));
     return '<button type="button" class="card search-post-row" data-act="open-search-post" data-id="' + esc(post.id) + '">' +
       avatarHtml(a, 'sm') +
       '<span class="search-post-text">' +
@@ -5017,6 +5236,46 @@
       render();
       return;
     }
+    if (act === 'open-poll') {
+      if (!state.composePoll) {
+        state.composePoll = { q: '', options: ['', ''] };
+        render();
+      }
+      setTimeout(function () {
+        var el2 = $('pollQuestion');
+        if (el2) { try { el2.focus(); } catch (e) {} }
+      }, 60);
+      return;
+    }
+    if (act === 'remove-poll') {
+      state.composePoll = null;
+      render();
+      return;
+    }
+    if (act === 'add-poll-option') {
+      if (state.composePoll && state.composePoll.options.length < 4) {
+        state.composePoll.options.push('');
+        var nidx = state.composePoll.options.length - 1;
+        render();
+        setTimeout(function () {
+          var inp = $('pollOption-' + nidx);
+          if (inp) { try { inp.focus(); } catch (e) {} }
+        }, 60);
+      }
+      return;
+    }
+    if (act === 'remove-poll-option') {
+      var ridx = Number(el.getAttribute('data-v'));
+      if (state.composePoll && state.composePoll.options.length > 2 && ridx >= 0 && ridx < state.composePoll.options.length) {
+        state.composePoll.options.splice(ridx, 1);
+        render();
+      }
+      return;
+    }
+    if (act === 'poll-vote') {
+      pollVote(postId, Number(el.getAttribute('data-v')));
+      return;
+    }
     if (act === 'play-video') {
       var wrap = el.parentNode;
       var vidEl = wrap ? wrap.querySelector('video') : null;
@@ -5136,6 +5395,17 @@
     }
     if (t.id.indexOf('commentInput-') === 0) {
       maybeShowMentions(t);
+      return;
+    }
+    if (t.id === 'pollQuestion') {
+      if (state.composePoll) state.composePoll.q = t.value;
+      return;
+    }
+    if (t.id.indexOf('pollOption-') === 0) {
+      var pidx = Number(t.id.slice('pollOption-'.length));
+      if (state.composePoll && pidx >= 0 && pidx < state.composePoll.options.length) {
+        state.composePoll.options[pidx] = t.value;
+      }
       return;
     }
     if (t.id === 'searchInput') {
