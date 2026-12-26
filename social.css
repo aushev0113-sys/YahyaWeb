@@ -921,3 +921,37 @@ button.account-row {
 .settings-row .switch {
   display: inline-block;
 }
+
+/* Профиль как в Инстаграме: имя и две полоски настроек */
+.profile-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.profile-username {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-menu-btn {
+  color: var(--text);
+  flex: none;
+}
+
+.settings-menu-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pill-mod {
+  background: rgba(126, 178, 232, 0.14);
+  border-color: rgba(126, 178, 232, 0.42);
+  color: #a9cdf3;
+}

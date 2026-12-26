@@ -660,13 +660,15 @@
       if (cur && me) saveAccountSession(cur, me);
       state.prevAccountId = prevId;
       state.addingAccount = true;
-      return sb.auth.signOut({ scope: 'local' });
-    }).then(function () {
-      state.addingAccount = true;
-      state.prevAccountId = prevId;
+      // Убираем текущий аккаунт из интерфейса, не завершая его сессию на сервере,
+      // чтобы потом можно было вернуться к нему без входа по паролю.
+      resetUserState();
+      session = null;
+      me = null;
       state.ready = true;
       state.view = 'auth';
       state.authMode = 'signin';
+      state.authForm = { email: '', password: '', nick: '', name: '' };
       render();
     }).catch(function () {
       state.addingAccount = false;
@@ -717,7 +719,7 @@
     if (state.view === 'feed') activeTab = 'feed';
     else if (state.view === 'people') activeTab = 'people';
     else if (state.view === 'chats' || state.view === 'chat') activeTab = 'chats';
-    else if (state.view === 'profile' || state.view === 'admin') activeTab = 'profile';
+    else if (state.view === 'profile' || state.view === 'admin' || state.view === 'settings') activeTab = 'profile';
     var tabs = document.querySelectorAll('#socialTabbar .tab');
     for (var i = 0; i < tabs.length; i++) {
       tabs[i].classList.toggle('active', tabs[i].getAttribute('data-soc-tab') === activeTab);
@@ -736,6 +738,7 @@
     if (state.view === 'chats') { renderChats(root); return; }
     if (state.view === 'chat') { renderChat(root); return; }
     if (state.view === 'profile') { renderProfile(root); return; }
+    if (state.view === 'settings') { renderSettingsScreen(root); return; }
     if (state.view === 'user') { renderUser(root); return; }
     if (state.view === 'admin') { renderAdmin(root); return; }
     renderFeed(root);
@@ -864,7 +867,7 @@
           '<div class="comment-head">' +
             '<span class="comment-name">' + esc(c.author.name || c.author.nick) + '</span>' +
             '<span class="comment-time">' + esc(timeAgo(c.createdAt)) + '</span>' +
-            ((c.authorId === me.id || mine || me.is_admin)
+            ((c.authorId === me.id || mine || isStaff())
               ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(post.id) + '">Убрать</button>'
               : '') +
           '</div>' +
@@ -960,7 +963,53 @@
     '</div>';
   }
 
+  function isStaff() {
+    return !!(me && (me.is_admin || me.is_moderator));
+  }
+
   function renderProfile(root) {
+    var postsHtml = '';
+    if (state.profilePosts.length) {
+      for (var i = 0; i < state.profilePosts.length; i++) postsHtml += postCard(state.profilePosts[i]);
+    } else {
+      postsHtml = '<div class="social-empty"><p class="hint">' + (state.profilePostsBusy ? 'Загружаем записи…' : 'У вас пока нет записей') + '</p></div>';
+    }
+    root.innerHTML =
+      '<div class="profile-topline">' +
+        '<span class="profile-username">@' + esc(me.nick) + '</span>' +
+        '<button type="button" class="icon-btn plain settings-menu-btn" data-act="open-settings" aria-label="Настройки">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<div class="card profile-card">' +
+        '<div class="profile-top">' +
+          '<button type="button" class="avatar-btn" data-act="pick-avatar" aria-label="Сменить фото">' + avatarHtml(me, 'lg') + '</button>' +
+          '<div class="profile-names">' +
+            '<h1 class="profile-name">' + esc(me.name || me.nick) + '</h1>' +
+            '<p class="profile-nick">@' + esc(me.nick) + '</p>' +
+            '<div class="profile-pills">' +
+              '<span class="pill">' + esc(genderLabel(me.gender)) + '</span>' +
+              (me.city ? '<span class="pill">' + esc(me.city) + '</span>' : '') +
+              (me.is_private ? '<span class="pill">Закрытый профиль</span>' : '') +
+              (me.is_admin ? '<span class="pill pill-admin">Администратор</span>' : '') +
+              (me.is_moderator && !me.is_admin ? '<span class="pill pill-mod">Модератор</span>' : '') +
+            '</div>' +
+            '<p class="profile-counts">Подписчики: ' + (state.myCounts ? state.myCounts.followers_count : 0) + ' · Подписки: ' + (state.myCounts ? state.myCounts.following_count : 0) + '</p>' +
+          '</div>' +
+        '</div>' +
+        (me.bio ? '<p class="post-text profile-bio">' + esc(me.bio) + '</p>' : '') +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small" data-act="edit-profile">Редактировать профиль</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Мои записи</p>' +
+        '<div class="social-list">' + postsHtml + '</div>' +
+      '</div>';
+    if (!state.profilePostsLoaded && !state.profilePostsBusy) loadProfilePosts();
+  }
+
+  function renderSettingsScreen(root) {
     var edit = state.profileEdit;
     var visItems = [
       { v: 'all', t: 'Все', d: 'Записи видят все пользователи' },
@@ -986,31 +1035,20 @@
         '</div>' +
       '</div>';
     }
-    var postsHtml = '';
-    if (state.profilePosts.length) {
-      for (var i = 0; i < state.profilePosts.length; i++) postsHtml += postCard(state.profilePosts[i]);
-    } else {
-      postsHtml = '<div class="social-empty"><p class="hint">' + (state.profilePostsBusy ? 'Загружаем записи…' : 'У вас пока нет записей') + '</p></div>';
-    }
     var blockedCount = Object.keys(state.blocked).length;
     root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" data-act="settings-back" aria-label="Назад">' + ICON.back + '</button>' +
+        '<h1>Настройки</h1>' +
+      '</div>' +
       '<div class="card profile-card">' +
         '<div class="profile-top">' +
           '<button type="button" class="avatar-btn" data-act="pick-avatar" aria-label="Сменить фото">' + avatarHtml(me, 'lg') + '</button>' +
           '<div class="profile-names">' +
             '<h1 class="profile-name">' + esc(me.name || me.nick) + '</h1>' +
             '<p class="profile-nick">@' + esc(me.nick) + '</p>' +
-            '<div class="profile-pills">' +
-              '<span class="pill">' + esc(genderLabel(me.gender)) + '</span>' +
-              (me.city ? '<span class="pill">' + esc(me.city) + '</span>' : '') +
-              (me.is_private ? '<span class="pill">Закрытый профиль</span>' : '') +
-              (me.is_admin ? '<span class="pill pill-admin">Администратор</span>' : '') +
-            '</div>' +
-            '<p class="profile-counts">Подписчики: ' + (state.myCounts ? state.myCounts.followers_count : 0) + ' · Подписки: ' + (state.myCounts ? state.myCounts.following_count : 0) + '</p>' +
           '</div>' +
         '</div>' +
-        (me.bio ? '<p class="post-text profile-bio">' + esc(me.bio) + '</p>' : '') +
-        '<p class="hint" style="padding:0">Нажмите на фото, чтобы сменить аватар.</p>' +
         '<div class="card-actions">' +
           '<button type="button" class="btn small" data-act="' + (edit ? 'cancel-edit-profile' : 'edit-profile') + '">' + (edit ? 'Закрыть' : 'Редактировать') + '</button>' +
         '</div>' +
@@ -1034,13 +1072,9 @@
         '<div class="settings-group">' + radioRows('dm', me.dm_policy, dmItems) + '</div>' +
       '</div>' +
       '<div class="card">' +
-        '<p class="eyebrow">Мои записи</p>' +
-        '<div class="social-list">' + postsHtml + '</div>' +
-      '</div>' +
-      '<div class="card">' +
         '<p class="eyebrow">Ещё</p>' +
         '<div class="settings-group">' +
-          (me.is_admin ? '<button type="button" class="settings-row" data-act="admin"><span>Админ-панель</span><span class="value">›</span></button>' : '') +
+          (isStaff() ? '<button type="button" class="settings-row" data-act="admin"><span>' + (me.is_admin ? 'Админ-панель' : 'Модерация') + '</span><span class="value">›</span></button>' : '') +
           (state.followRequests.length ? '<button type="button" class="settings-row" data-act="follow-requests"><span>Заявки на подписку</span><span class="value">' + state.followRequests.length + ' ›</span></button>' : '') +
           '<button type="button" class="settings-row" data-act="accounts"><span>Аккаунты</span><span class="value">' + readAccounts().length + ' ›</span></button>' +
           '<button type="button" class="settings-row" data-act="rules"><span>Правила сообщества</span><span class="value">›</span></button>' +
@@ -1048,7 +1082,6 @@
           '<button type="button" class="settings-row" data-act="logout"><span>Выйти</span><span class="value">›</span></button>' +
         '</div>' +
       '</div>';
-    if (!state.profilePostsLoaded && !state.profilePostsBusy) loadProfilePosts();
   }
 
   function radioRows(act, current, items) {
@@ -1135,6 +1168,7 @@
               (u.city ? '<span class="pill">' + esc(u.city) + '</span>' : '') +
               (u.is_private ? '<span class="pill">Закрытый профиль</span>' : '') +
               (u.is_admin ? '<span class="pill pill-admin">Администратор</span>' : '') +
+              (u.is_moderator && !u.is_admin ? '<span class="pill pill-mod">Модератор</span>' : '') +
             '</div>' +
             '<p class="profile-counts">Подписчики: ' + (state.userCounts ? state.userCounts.followers_count : 0) + ' · Подписки: ' + (state.userCounts ? state.userCounts.following_count : 0) + '</p>' +
           '</div>' +
@@ -1501,7 +1535,7 @@
       if (current) current.innerHTML = peopleRowsHtml();
     }
     var q = state.peopleQuery.trim().replace(/[,()*%\\]/g, ' ').trim();
-    var req = sb.from('social_profiles').select('id, nick, name, gender, city, avatar_url, is_private');
+    var req = sb.from('social_profiles').select('id, nick, name, gender, city, avatar_url, is_private, is_admin, is_moderator');
     if (q) req = req.or('nick.ilike.%' + q + '%,name.ilike.%' + q + '%');
     req = req.order('created_at', { ascending: false }).limit(30);
     req.then(function (res) {
@@ -1887,7 +1921,7 @@
     render();
     loadUserCounts(userId);
     sb.from('social_profiles')
-      .select('id, nick, name, gender, city, bio, avatar_url, visibility, dm_policy, is_private, is_admin, created_at')
+      .select('id, nick, name, gender, city, bio, avatar_url, visibility, dm_policy, is_private, is_admin, is_moderator, created_at')
       .eq('id', userId)
       .maybeSingle()
       .then(function (res) {
@@ -2016,7 +2050,7 @@
     var post = getPost(postId);
     if (!post) return;
     var isRepost = !!post.repostOf;
-    var canDelete = post.authorId === me.id || me.is_admin;
+    var canDelete = post.authorId === me.id || isStaff();
     var html = '';
     if (canDelete) {
       html += '<button type="button" class="settings-row" data-act="delete-post" data-id="' + esc(post.id) + '"><span>' + (isRepost ? 'Удалить репост' : 'Удалить запись') + '</span><span class="value">›</span></button>';
@@ -2220,7 +2254,7 @@
   }
 
   function openAdmin() {
-    if (!me || !me.is_admin) return;
+    if (!me || !isStaff()) return;
     closeSheet();
     state.view = 'admin';
     state.admin.section = 'reports';
@@ -2236,11 +2270,10 @@
   }
 
   function loadAdminSection(section) {
-    if (!me || !me.is_admin) return;
+    if (!me || !isStaff()) return;
     if (section === 'reports') { loadAdminReports(); return; }
     if (section === 'posts') { loadAdminPosts(); return; }
     if (section === 'people') { loadAdminPeople(); return; }
-    if (section === 'messages') { loadAdminMessages(); return; }
   }
 
   function loadAdminReports() {
@@ -2359,7 +2392,7 @@
     state.admin.busy = true;
     if (state.view === 'admin') render();
     sb.from('social_profiles')
-      .select('id, nick, name, gender, city, avatar_url, is_admin, created_at')
+      .select('id, nick, name, gender, city, avatar_url, is_admin, is_moderator, created_at')
       .order('created_at', { ascending: false })
       .limit(100)
       .then(function (res) {
@@ -2396,17 +2429,16 @@
   }
 
   function renderAdmin(root) {
-    if (!me.is_admin) {
-      state.view = 'profile';
-      renderProfile(root);
+    if (!isStaff()) {
+      state.view = 'settings';
+      renderSettingsScreen(root);
       return;
     }
     var section = state.admin.section || 'reports';
     var tabs = [
       { id: 'reports', t: 'Жалобы' },
       { id: 'posts', t: 'Записи' },
-      { id: 'people', t: 'Люди' },
-      { id: 'messages', t: 'Сообщения' }
+      { id: 'people', t: 'Люди' }
     ];
     var seg = '<div class="segmented admin-tabs">';
     for (var i = 0; i < tabs.length; i++) {
@@ -2422,13 +2454,11 @@
       body = adminPostsHtml();
     } else if (section === 'people') {
       body = adminPeopleHtml();
-    } else if (section === 'messages') {
-      body = adminMessagesHtml();
     }
     root.innerHTML =
       '<div class="view-head">' +
         '<button type="button" class="icon-btn plain" data-act="admin-back" aria-label="Назад">' + ICON.back + '</button>' +
-        '<h1>Админ-панель</h1>' +
+        '<h1>' + (me.is_admin ? 'Админ-панель' : 'Модерация') + '</h1>' +
       '</div>' +
       seg +
       '<div class="social-list">' + body + '</div>';
@@ -2492,18 +2522,28 @@
   function adminPeopleHtml() {
     var list = state.admin.people || [];
     if (!list.length) return '<div class="social-empty"><p class="hint">Пользователей нет</p></div>';
+    var canRoles = !!me.is_admin;
     var html = '';
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
-      html += '<div class="card admin-row admin-person">' +
-        avatarHtml(p, 'sm') +
-        '<div class="admin-person-text">' +
-          '<div class="admin-row-name">' + esc(p.name || p.nick) + (p.is_admin ? ' <span class="pill pill-admin">Админ</span>' : '') + '</div>' +
-          '<div class="person-sub">@' + esc(p.nick) + ' · ' + esc(genderLabel(p.gender)) + (p.city ? ' · ' + esc(p.city) : '') + '</div>' +
+      var badges = (p.is_admin ? ' <span class="pill pill-admin">Админ</span>' : '') +
+        (p.is_moderator && !p.is_admin ? ' <span class="pill pill-mod">Модератор</span>' : '');
+      var actions = '';
+      if (canRoles) {
+        actions = '<div class="card-actions">' +
+          '<button type="button" class="btn small" data-act="admin-toggle-admin" data-id="' + esc(p.id) + '">' + (p.is_admin ? 'Снять админа' : 'Админ') + '</button>' +
+          '<button type="button" class="btn small" data-act="admin-toggle-moderator" data-id="' + esc(p.id) + '">' + (p.is_moderator ? 'Снять модератора' : 'Модератор') + '</button>' +
+        '</div>';
+      }
+      html += '<div class="card admin-row">' +
+        '<div class="admin-person">' +
+          avatarHtml(p, 'sm') +
+          '<div class="admin-person-text">' +
+            '<div class="admin-row-name">' + esc(p.name || p.nick) + badges + '</div>' +
+            '<div class="person-sub">@' + esc(p.nick) + ' · ' + esc(genderLabel(p.gender)) + (p.city ? ' · ' + esc(p.city) : '') + '</div>' +
+          '</div>' +
         '</div>' +
-        '<div class="admin-person-actions">' +
-          '<button type="button" class="btn small" data-act="admin-toggle-admin" data-id="' + esc(p.id) + '">' + (p.is_admin ? 'Снять' : 'Админ') + '</button>' +
-        '</div>' +
+        actions +
       '</div>';
     }
     return html;
@@ -2572,6 +2612,7 @@
   }
 
   function adminToggleAdmin(userId) {
+    if (!me.is_admin) { toast('Менять роли может только администратор'); return; }
     if (userId === me.id) { toast('Нельзя снять права администратора с самого себя'); return; }
     var person = null;
     for (var i = 0; i < state.admin.people.length; i++) {
@@ -2581,6 +2622,20 @@
     sb.from('social_profiles').update({ is_admin: next }).eq('id', userId).then(function (res) {
       if (res.error) { toast('Не удалось сохранить'); return; }
       toast(next ? 'Права администратора выданы' : 'Права администратора сняты');
+      reloadAdmin();
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function adminToggleModerator(userId) {
+    if (!me.is_admin) { toast('Менять роли может только администратор'); return; }
+    var person = null;
+    for (var i = 0; i < state.admin.people.length; i++) {
+      if (state.admin.people[i].id === userId) person = state.admin.people[i];
+    }
+    var next = !(person && person.is_moderator);
+    sb.from('social_profiles').update({ is_moderator: next }).eq('id', userId).then(function (res) {
+      if (res.error) { toast('Не удалось сохранить'); return; }
+      toast(next ? 'Права модератора выданы' : 'Права модератора сняты');
       reloadAdmin();
     }).catch(function () { toast('Нет связи с сервером'); });
   }
@@ -2770,8 +2825,11 @@
     if (act === 'unblock-sheet') { unblockFromSheet(id); return; }
     if (act === 'blocked-list') { openBlockedSheet(); return; }
     if (act === 'rules') { openRules(); return; }
+    if (act === 'open-settings') { state.view = 'settings'; state.profileEdit = false; render(); return; }
+    if (act === 'settings-back') { state.view = 'profile'; state.profileEdit = false; state.profilePostsLoaded = false; render(); return; }
     if (act === 'admin') { openAdmin(); return; }
-    if (act === 'admin-back') { state.view = 'profile'; state.profilePostsLoaded = false; render(); return; }
+    if (act === 'admin-back') { state.view = 'settings'; state.profileEdit = false; render(); return; }
+    if (act === 'admin-toggle-moderator') { adminToggleModerator(id); return; }
     if (act === 'admin-section') {
       var sec = el.getAttribute('data-v') || 'reports';
       state.admin.section = sec;
@@ -2809,7 +2867,7 @@
       if (d && d !== me.dm_policy) updateMe({ dm_policy: d }, 'Настройка сохранена');
       return;
     }
-    if (act === 'edit-profile') { state.profileEdit = true; render(); return; }
+    if (act === 'edit-profile') { state.view = 'settings'; state.profileEdit = true; render(); return; }
     if (act === 'cancel-edit-profile') { state.profileEdit = false; render(); return; }
     if (act === 'save-profile') { saveProfile(); return; }
     if (act === 'pick-avatar') { state.pickTarget = 'avatar'; triggerFilePicker(); return; }

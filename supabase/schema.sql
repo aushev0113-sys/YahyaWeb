@@ -17,12 +17,14 @@ create table if not exists public.social_profiles (
   visibility text not null default 'all' check (visibility in ('all', 'men', 'women', 'followers')),
   dm_policy text not null default 'all' check (dm_policy in ('all', 'same', 'followers', 'none')),
   is_admin boolean not null default false,
+  is_moderator boolean not null default false,
   is_private boolean not null default false,
   created_at timestamptz not null default now()
 );
 
--- Обновление уже созданной таблицы: ник от 1 символа, признак администратора и закрытый профиль.
+-- Обновление уже созданной таблицы: ник от 1 символа, роли и закрытый профиль.
 alter table public.social_profiles add column if not exists is_admin boolean not null default false;
+alter table public.social_profiles add column if not exists is_moderator boolean not null default false;
 alter table public.social_profiles add column if not exists is_private boolean not null default false;
 alter table public.social_profiles drop constraint if exists social_profiles_nick_check;
 alter table public.social_profiles add constraint social_profiles_nick_check
@@ -173,6 +175,16 @@ language sql stable security definer set search_path = public as $$
   select coalesce((select is_admin from public.social_profiles where id = uid), false);
 $$;
 
+create or replace function public.social_is_moderator(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_moderator from public.social_profiles where id = uid), false);
+$$;
+
+create or replace function public.social_is_staff(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select (is_admin or is_moderator) from public.social_profiles where id = uid), false);
+$$;
+
 -- Видит ли viewer записи автора author (с учётом настроек видимости и блокировок).
 create or replace function public.social_can_view_author(viewer uuid, author uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -181,7 +193,7 @@ language sql stable security definer set search_path = public as $$
     where p.id = author
       and (
         p.id = viewer
-        or public.social_is_admin(viewer)
+        or public.social_is_staff(viewer)
         or (
           viewer is not null
           and not public.social_blocked(viewer, author)
@@ -232,8 +244,7 @@ create or replace function public.social_in_conversation(conv uuid) returns bool
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.social_conversations c
-    where c.id = conv
-      and (c.user_a = auth.uid() or c.user_b = auth.uid() or public.social_is_admin(auth.uid()))
+    where c.id = conv and (c.user_a = auth.uid() or c.user_b = auth.uid())
   );
 $$;
 
@@ -363,7 +374,7 @@ alter table public.social_messages enable row level security;
 drop policy if exists social_profiles_select on public.social_profiles;
 create policy social_profiles_select on public.social_profiles
   for select to authenticated
-  using (auth.uid() = id or public.social_is_admin(auth.uid()) or not public.social_blocked_by(id, auth.uid()));
+  using (auth.uid() = id or public.social_is_staff(auth.uid()) or not public.social_blocked_by(id, auth.uid()));
 
 drop policy if exists social_profiles_insert on public.social_profiles;
 create policy social_profiles_insert on public.social_profiles
@@ -402,7 +413,7 @@ create policy social_posts_update on public.social_posts
 drop policy if exists social_posts_delete on public.social_posts;
 create policy social_posts_delete on public.social_posts
   for delete to authenticated
-  using (author_id = auth.uid() or public.social_is_admin(auth.uid()));
+  using (author_id = auth.uid() or public.social_is_staff(auth.uid()));
 
 -- Лайки
 drop policy if exists social_likes_select on public.social_likes;
@@ -418,7 +429,7 @@ create policy social_likes_insert on public.social_likes
 drop policy if exists social_likes_delete on public.social_likes;
 create policy social_likes_delete on public.social_likes
   for delete to authenticated
-  using (user_id = auth.uid() or public.social_is_admin(auth.uid()));
+  using (user_id = auth.uid() or public.social_is_staff(auth.uid()));
 
 -- Комментарии
 drop policy if exists social_comments_select on public.social_comments;
@@ -434,7 +445,7 @@ create policy social_comments_insert on public.social_comments
 drop policy if exists social_comments_delete on public.social_comments;
 create policy social_comments_delete on public.social_comments
   for delete to authenticated
-  using (author_id = auth.uid() or public.social_post_author_id(post_id) = auth.uid() or public.social_is_admin(auth.uid()));
+  using (author_id = auth.uid() or public.social_post_author_id(post_id) = auth.uid() or public.social_is_staff(auth.uid()));
 
 -- Подписки
 drop policy if exists social_follows_select on public.social_follows;
@@ -487,12 +498,12 @@ create policy social_reports_insert on public.social_reports
 drop policy if exists social_reports_select on public.social_reports;
 create policy social_reports_select on public.social_reports
   for select to authenticated
-  using (reporter_id = auth.uid() or public.social_is_admin(auth.uid()));
+  using (reporter_id = auth.uid() or public.social_is_staff(auth.uid()));
 
 drop policy if exists social_reports_delete on public.social_reports;
 create policy social_reports_delete on public.social_reports
   for delete to authenticated
-  using (reporter_id = auth.uid() or public.social_is_admin(auth.uid()));
+  using (reporter_id = auth.uid() or public.social_is_staff(auth.uid()));
 
 -- Переписки
 drop policy if exists social_conversations_select on public.social_conversations;
@@ -534,7 +545,7 @@ create policy social_messages_update on public.social_messages
 drop policy if exists social_messages_delete on public.social_messages;
 create policy social_messages_delete on public.social_messages
   for delete to authenticated
-  using (sender_id = auth.uid() or public.social_is_admin(auth.uid()));
+  using (sender_id = auth.uid());
 
 -- ─── Права на функции ───────────────────────────────────────────────────────
 
@@ -545,6 +556,8 @@ revoke all on function public.social_is_private(uuid) from public;
 revoke all on function public.social_follow_counts(uuid) from public;
 revoke all on function public.social_gender(uuid) from public;
 revoke all on function public.social_is_admin(uuid) from public;
+revoke all on function public.social_is_moderator(uuid) from public;
+revoke all on function public.social_is_staff(uuid) from public;
 revoke all on function public.social_can_view_author(uuid, uuid) from public;
 revoke all on function public.social_can_view_post(uuid) from public;
 revoke all on function public.social_post_author_id(uuid) from public;
@@ -560,6 +573,8 @@ grant execute on function public.social_is_private(uuid) to authenticated;
 grant execute on function public.social_follow_counts(uuid) to authenticated;
 grant execute on function public.social_gender(uuid) to authenticated;
 grant execute on function public.social_is_admin(uuid) to authenticated;
+grant execute on function public.social_is_moderator(uuid) to authenticated;
+grant execute on function public.social_is_staff(uuid) to authenticated;
 grant execute on function public.social_can_view_author(uuid, uuid) to authenticated;
 grant execute on function public.social_can_view_post(uuid) to authenticated;
 grant execute on function public.social_post_author_id(uuid) to authenticated;
