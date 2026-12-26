@@ -1268,13 +1268,13 @@
   }
 
   var INSTAGRAM_URL = 'https://instagram.com/yahya.namaz.app';
-  var SHARE_CAPTION = 'Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих\n@yahya.namaz.app · ' + INSTAGRAM_URL;
+  var SHARE_CAPTION = 'Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих\n@yahya.namaz.app';
 
   function videoShareCaption(item) {
     var parts = [];
     if (item && item.translation) parts.push(item.translation);
     parts.push('Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих');
-    parts.push('@yahya.namaz.app · ' + INSTAGRAM_URL);
+    parts.push('@yahya.namaz.app');
     return parts.join('\n\n');
   }
 
