@@ -1759,22 +1759,26 @@
     if (sheet && sheet.parentNode) sheet.parentNode.removeChild(sheet);
   }
 
-  function openShareSheet(item) {
+  function openShareSheet(kind, item) {
     closeShareSheet();
-    var audioUrl = storyAudioUrl(item);
+    var audioUrl = kind === 'dua' ? storyAudioUrl(item) : '';
+    var isQuran = /^Коран/i.test(String(item.source || ''));
+    var title = kind === 'hadith' ? 'Поделиться хадисом' : (isQuran ? 'Поделиться аятом' : 'Поделиться дуа');
     var backdrop = document.createElement('div');
     backdrop.className = 'sheet-backdrop';
     backdrop.id = 'shareSheet';
     backdrop.innerHTML =
-      '<div class="sheet" role="dialog" aria-modal="true" aria-label="Поделиться дуа">' +
-        '<div class="sheet-head"><h2>Поделиться дуа</h2>' +
+      '<div class="sheet" role="dialog" aria-modal="true" aria-label="' + title + '">' +
+        '<div class="sheet-head"><h2>' + title + '</h2>' +
           '<button type="button" class="icon-btn" id="closeShareSheet" aria-label="Закрыть">✕</button>' +
         '</div>' +
         '<div class="sheet-body">' +
-          '<p class="hint">Логотип Яхья будет и на фото, и на видео.</p>' +
-          '<button type="button" class="btn gold" id="sharePhotoBtn">Фото с логотипом</button>' +
+          '<p class="hint">Логотип Яхья будет на карточке.</p>' +
+          '<button type="button" class="btn gold" id="shareCommunityBtn">В сообщество</button>' +
+          '<button type="button" class="btn" id="sharePhotoBtn">Фото с логотипом</button>' +
           (audioUrl ? '<button type="button" class="btn" id="shareVideoBtn">Видео с озвучкой</button>' : '') +
           '<button type="button" class="btn" id="shareCancelBtn">Отмена</button>' +
+          '<p class="hint">В сообществе откроется новая запись с готовой карточкой — останется проверить текст и нажать «Опубликовать».</p>' +
         '</div>' +
       '</div>';
     document.body.appendChild(backdrop);
@@ -1783,11 +1787,18 @@
     });
     var closeBtn = document.getElementById('closeShareSheet');
     if (closeBtn) closeBtn.addEventListener('click', closeShareSheet);
+    var communityBtn = document.getElementById('shareCommunityBtn');
+    if (communityBtn) {
+      communityBtn.addEventListener('click', function () {
+        closeShareSheet();
+        shareToCommunity(kind, item);
+      });
+    }
     var photoBtn = document.getElementById('sharePhotoBtn');
     if (photoBtn) {
       photoBtn.addEventListener('click', function () {
         closeShareSheet();
-        shareStoryPhoto('dua', item);
+        shareStoryPhoto(kind, item);
       });
     }
     var videoBtn = document.getElementById('shareVideoBtn');
@@ -1802,11 +1813,190 @@
   }
 
   function shareStory(kind, item) {
-    if (kind === 'dua') {
-      openShareSheet(item);
+    if (kind === 'dua' || kind === 'hadith') {
+      openShareSheet(kind, item);
       return;
     }
     shareStoryPhoto(kind, item);
+  }
+
+  // MARK: - Публикация в сообщество
+
+  var SHARE_DB = 'yahya-share';
+  var SHARE_STORE = 'pending';
+  var SHARE_FALLBACK_KEY = 'yahyaCommunityShare';
+
+  function openShareDb() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error('no-idb')); return; }
+      var req;
+      try { req = window.indexedDB.open(SHARE_DB, 1); } catch (e) { reject(e); return; }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (db.objectStoreNames && !db.objectStoreNames.contains(SHARE_STORE)) db.createObjectStore(SHARE_STORE);
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error('idb')); };
+    });
+  }
+
+  function savePendingCommunity(record) {
+    return openShareDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(SHARE_STORE, 'readwrite');
+        tx.objectStore(SHARE_STORE).put(record, 'community');
+        tx.oncomplete = function () { db.close(); resolve(true); };
+        tx.onerror = function () { db.close(); reject(tx.error || new Error('tx')); };
+        tx.onabort = function () { db.close(); reject(tx.error || new Error('abort')); };
+      });
+    });
+  }
+
+  function communityShareText(kind, item) {
+    if (kind === 'hadith') {
+      return String(item.text || '') + '\n\n' + hadithSource(item.text);
+    }
+    var parts = [];
+    if (item.translation) parts.push(item.translation);
+    if (item.source) parts.push(item.source);
+    return parts.join('\n\n');
+  }
+
+  function createCommunityCanvas(kind, item) {
+    return loadLogoImage().then(function (logo) {
+      var size = 1080;
+      var canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      var ctx = canvas.getContext('2d');
+      var gradient = ctx.createLinearGradient(0, 0, 0, size);
+      gradient.addColorStop(0, '#184a36');
+      gradient.addColorStop(1, '#051510');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.strokeStyle = 'rgba(233,195,117,0.35)';
+      ctx.lineWidth = 3;
+      canvasRoundRect(ctx, 30, 30, size - 60, size - 60, 40);
+      ctx.stroke();
+
+      if (logo) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(540, 132, 58, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(logo, 482, 74, 116, 116);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(233,195,117,0.6)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(540, 132, 58, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(233,195,117,0.85)';
+      ctx.font = '600 22px -apple-system, "SF Pro Text", Arial, sans-serif';
+      var eyebrow = kind === 'hadith' ? 'ХАДИС' : (/^Коран/i.test(String(item.source || '')) ? 'АЯТ ИЗ КОРАНА' : 'ДУА');
+      ctx.fillText(eyebrow, 540, 232);
+
+      var sans = '-apple-system, "SF Pro Text", Arial, sans-serif';
+      var arabicFont = '"Geeza Pro", "Noto Naskh Arabic", serif';
+      var maxWidth = 880;
+      var top = 296;
+      var bottom = 928;
+
+      function buildBlocks(scale) {
+        var list = [];
+        if (kind === 'hadith') {
+          var extra = state.extras[item.index];
+          if (extra) {
+            if (extra.arabic) list.push({ text: extra.arabic, font: '600 ' + Math.round(44 * scale) + 'px ' + arabicFont, color: '#ffffff', lineHeight: Math.round(74 * scale), gap: 0, rtl: true });
+            if (extra.transcription) list.push({ text: extra.transcription, font: 'italic 500 ' + Math.round(26 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(40 * scale), gap: Math.round(16 * scale) });
+            list.push({ text: item.text, font: '500 ' + Math.round(37 * scale) + 'px ' + sans, color: '#f4f1ea', lineHeight: Math.round(55 * scale), gap: Math.round(20 * scale) });
+          } else {
+            list.push({ text: item.text, font: '500 ' + Math.round(40 * scale) + 'px ' + sans, color: '#f4f1ea', lineHeight: Math.round(60 * scale), gap: 0 });
+          }
+          list.push({ text: hadithSource(item.text), font: '600 ' + Math.round(26 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(38 * scale), gap: Math.round(26 * scale) });
+        } else {
+          if (item.arabic) list.push({ text: item.arabic, font: '600 ' + Math.round(46 * scale) + 'px ' + arabicFont, color: '#ffffff', lineHeight: Math.round(78 * scale), gap: 0, rtl: true });
+          if (item.transcription) list.push({ text: item.transcription, font: 'italic 500 ' + Math.round(27 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(40 * scale), gap: Math.round(18 * scale) });
+          if (item.translation) list.push({ text: item.translation, font: '500 ' + Math.round(36 * scale) + 'px ' + sans, color: '#f4f1ea', lineHeight: Math.round(52 * scale), gap: Math.round(20 * scale) });
+          if (item.source) list.push({ text: item.source, font: '600 ' + Math.round(26 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(38 * scale), gap: Math.round(26 * scale) });
+        }
+        return list;
+      }
+
+      function prepare(scale) {
+        var blocks = buildBlocks(scale);
+        var prepared = [];
+        var totalHeight = 0;
+        for (var b = 0; b < blocks.length; b++) {
+          var block = blocks[b];
+          ctx.font = block.font;
+          var lines = wrapLines(ctx, block.text, maxWidth);
+          prepared.push({ block: block, lines: lines });
+          totalHeight += block.gap + lines.length * block.lineHeight;
+        }
+        return { prepared: prepared, totalHeight: totalHeight };
+      }
+
+      var scale = 1;
+      var layout = prepare(scale);
+      var available = bottom - top;
+      while (scale > 0.45 && layout.totalHeight > available) {
+        scale -= 0.04;
+        layout = prepare(scale);
+      }
+      var prepared = layout.prepared;
+      var totalHeight = layout.totalHeight;
+      var y = top + Math.max(0, (available - totalHeight) / 2);
+      for (var p = 0; p < prepared.length; p++) {
+        var entry = prepared[p];
+        var blk = entry.block;
+        if (p > 0) y += blk.gap;
+        ctx.font = blk.font;
+        ctx.fillStyle = blk.color;
+        ctx.direction = blk.rtl ? 'rtl' : 'ltr';
+        for (var l = 0; l < entry.lines.length; l++) {
+          ctx.fillText(entry.lines[l], 540, y + blk.lineHeight / 2);
+          y += blk.lineHeight;
+        }
+        ctx.direction = 'ltr';
+      }
+
+      ctx.fillStyle = 'rgba(233,195,117,0.9)';
+      ctx.font = '700 28px -apple-system, "SF Pro Text", Arial, sans-serif';
+      ctx.fillText('@yahya.namaz.app', 540, 994);
+      return canvas;
+    });
+  }
+
+  function shareToCommunity(kind, item) {
+    toast('Готовим карточку для сообщества…');
+    var text = communityShareText(kind, item);
+    var record = { text: text, image: null, ts: Date.now() };
+    try { localStorage.removeItem(SHARE_FALLBACK_KEY); } catch (e) {}
+    var cardPromise = new Promise(function (resolve) {
+      createCommunityCanvas(kind, item).then(function (canvas) {
+        if (!canvas || !canvas.toBlob) { resolve(null); return; }
+        canvas.toBlob(function (blob) { resolve(blob || null); }, 'image/jpeg', 0.92);
+      }).catch(function () { resolve(null); });
+    });
+    cardPromise.then(function (blob) {
+      if (blob) record.image = blob;
+      return savePendingCommunity(record).catch(function () {
+        try {
+          localStorage.setItem(SHARE_FALLBACK_KEY, JSON.stringify({ text: text, ts: record.ts }));
+        } catch (e) {}
+      });
+    }).then(function () {
+      window.location.href = 'social.html';
+    }, function () {
+      window.location.href = 'social.html';
+    });
   }
 
   // MARK: - Views

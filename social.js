@@ -4,6 +4,9 @@
   var CFG = window.YAHYA_SOCIAL_CONFIG || {};
   var LOCAL_KEY = 'yahyaSocialConfig';
   var ACCOUNTS_KEY = 'yahyaSocialAccounts';
+  var SHARE_DB = 'yahya-share';
+  var SHARE_STORE = 'pending';
+  var SHARE_FALLBACK_KEY = 'yahyaCommunityShare';
   var PAGE_LIMIT = 20;
   var VIDEO_MAX_SECONDS = 60;
   var VIDEO_MAX_BYTES = 30 * 1024 * 1024;
@@ -25,6 +28,7 @@
   var session = null;
   var me = null;
   var config = null;
+  var pendingCommunity = null;
 
   var state = {
     ready: false,
@@ -477,8 +481,16 @@
       state.addingAccount = false;
       state.prevAccountId = null;
       Promise.all([loadFollows(), loadBlocks(), loadFollowRequests(), loadMyCounts()]).then(function () {
+        var applied = applyPendingCommunity();
         render();
         loadFeed(true);
+        if (applied) {
+          toast('Карточка из Яхья добавлена — нажмите «Опубликовать»');
+          setTimeout(function () {
+            var ta = $('composeText');
+            if (ta && ta.scrollIntoView) ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          }, 60);
+        }
       });
     });
   }
@@ -784,6 +796,9 @@
     var adding = !!state.addingAccount;
     var html = (adding
         ? '<button type="button" class="back-btn" data-act="cancel-add-account">' + ICON.back + '<span>Назад к аккаунту</span></button>'
+        : '') +
+      (pendingCommunity && !adding
+        ? '<div class="card"><p class="eyebrow">Из Яхья</p><p class="hint" style="padding:0">После входа откроется новая запись с готовой карточкой — останется нажать «Опубликовать».</p></div>'
         : '') +
       '<div class="social-hero">' +
         '<img class="social-hero-logo" src="assets/logo.png" alt="Яхья">' +
@@ -3483,8 +3498,86 @@
 
   // MARK: - Init
 
-  function init() {
-    bindGlobal();
+  function pendingFresh(rec) {
+    return !!rec && (!rec.ts || Date.now() - rec.ts < 24 * 3600 * 1000);
+  }
+
+  function readPendingLocal() {
+    try {
+      var raw = localStorage.getItem(SHARE_FALLBACK_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return null;
+  }
+
+  function loadPendingCommunity() {
+    return new Promise(function (resolve) {
+      if (!window.indexedDB) { resolve(null); return; }
+      var req;
+      try { req = window.indexedDB.open(SHARE_DB, 1); } catch (e) { resolve(null); return; }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (db.objectStoreNames && !db.objectStoreNames.contains(SHARE_STORE)) db.createObjectStore(SHARE_STORE);
+      };
+      req.onerror = function () { resolve(null); };
+      req.onsuccess = function () {
+        var db = req.result;
+        try {
+          if (!db.objectStoreNames.contains(SHARE_STORE)) { db.close(); resolve(null); return; }
+          var tx = db.transaction(SHARE_STORE, 'readonly');
+          var rq = tx.objectStore(SHARE_STORE).get('community');
+          rq.onsuccess = function () { db.close(); resolve(rq.result || null); };
+          rq.onerror = function () { db.close(); resolve(null); };
+        } catch (e) {
+          try { db.close(); } catch (e2) {}
+          resolve(null);
+        }
+      };
+    }).then(function (rec) {
+      if (pendingFresh(rec)) return rec;
+      var local = readPendingLocal();
+      return pendingFresh(local) ? local : null;
+    });
+  }
+
+  function clearPendingCommunity() {
+    pendingCommunity = null;
+    try { localStorage.removeItem(SHARE_FALLBACK_KEY); } catch (e) {}
+    if (!window.indexedDB) return;
+    try {
+      var req = window.indexedDB.open(SHARE_DB, 1);
+      req.onsuccess = function () {
+        var db = req.result;
+        try {
+          if (!db.objectStoreNames.contains(SHARE_STORE)) { db.close(); return; }
+          var tx = db.transaction(SHARE_STORE, 'readwrite');
+          tx.objectStore(SHARE_STORE).delete('community');
+          tx.oncomplete = function () { db.close(); };
+          tx.onerror = function () { db.close(); };
+        } catch (e) {
+          try { db.close(); } catch (e2) {}
+        }
+      };
+    } catch (e) {}
+  }
+
+  function applyPendingCommunity() {
+    if (!pendingCommunity || !me) return false;
+    var rec = pendingCommunity;
+    clearPendingCommunity();
+    if (rec.image && typeof Blob !== 'undefined' && rec.image instanceof Blob) {
+      if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
+      if (state.composeVideo && state.composeVideo.url) URL.revokeObjectURL(state.composeVideo.url);
+      state.composeVideo = null;
+      state.composeImage = { blob: rec.image, url: URL.createObjectURL(rec.image) };
+    }
+    if (rec.text) state.composeText = String(rec.text).slice(0, 4000);
+    state.view = 'feed';
+    state.profileEdit = false;
+    return true;
+  }
+
+  function bootSocial() {
     config = readConfig();
     if (!config || typeof supabase === 'undefined' || !supabase.createClient) {
       state.ready = true;
@@ -3530,6 +3623,13 @@
       state.view = 'auth';
       render();
     });
+  }
+
+  function init() {
+    bindGlobal();
+    loadPendingCommunity().then(function (rec) {
+      pendingCommunity = rec;
+    }).catch(function () {}).then(bootSocial);
   }
 
   if (document.readyState === 'loading') {
