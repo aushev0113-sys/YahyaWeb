@@ -851,14 +851,12 @@
 
   function postCard(post) {
     var isRepost = !!post.repostOf;
-    var target = isRepost ? post.repost : post;
-    var liked = !!(target && target.likeIds.indexOf(me.id) !== -1);
-    var commentsKey = target ? target.id : post.id;
-    var commentsOpen = !!state.commentsOpen[commentsKey];
-    var comments = state.comments[commentsKey] || [];
-    var canDeleteComments = !!(target && target.authorId === me.id);
+    var liked = post.likeIds.indexOf(me.id) !== -1;
+    var mine = post.authorId === me.id;
+    var commentsOpen = !!state.commentsOpen[post.id];
+    var comments = state.comments[post.id] || [];
     var commentsHtml = '';
-    if (commentsOpen && target) {
+    if (commentsOpen) {
       commentsHtml = '<div class="post-comments">';
       for (var i = 0; i < comments.length; i++) {
         var c = comments[i];
@@ -866,8 +864,8 @@
           '<div class="comment-head">' +
             '<span class="comment-name">' + esc(c.author.name || c.author.nick) + '</span>' +
             '<span class="comment-time">' + esc(timeAgo(c.createdAt)) + '</span>' +
-            ((c.authorId === me.id || canDeleteComments || me.is_admin)
-              ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(target.id) + '">Убрать</button>'
+            ((c.authorId === me.id || mine || me.is_admin)
+              ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(post.id) + '">Убрать</button>'
               : '') +
           '</div>' +
           '<div class="comment-text">' + esc(c.text) + '</div>' +
@@ -875,45 +873,34 @@
       }
       if (!comments.length) commentsHtml += '<p class="hint">Комментариев пока нет.</p>';
       commentsHtml += '<div class="comment-input-row">' +
-        '<input class="social-input comment-input" id="commentInput-' + esc(target.id) + '" data-post="' + esc(target.id) + '" type="text" placeholder="Комментарий…" maxlength="1000">' +
-        '<button type="button" class="btn gold small" data-act="send-comment" data-id="' + esc(target.id) + '">Отправить</button>' +
+        '<input class="social-input comment-input" id="commentInput-' + esc(post.id) + '" data-post="' + esc(post.id) + '" type="text" placeholder="Комментарий…" maxlength="1000">' +
+        '<button type="button" class="btn gold small" data-act="send-comment" data-id="' + esc(post.id) + '">Отправить</button>' +
       '</div></div>';
     }
     var contentHtml = '';
     if (isRepost) {
-      if (target) {
-        contentHtml = '<p class="repost-label">Репост</p>' +
-          '<div class="repost-quote">' +
-            '<div class="post-head">' +
-              '<button type="button" class="post-author" data-act="open-user" data-id="' + esc(target.author.id) + '">' +
-                avatarHtml(target.author, 'sm') +
-                '<span class="post-author-text">' +
-                  '<span class="post-name">' + esc(target.author.name || target.author.nick) + '</span>' +
-                  '<span class="post-nick">@' + esc(target.author.nick) + ' · ' + esc(timeAgo(target.createdAt)) + '</span>' +
-                '</span>' +
-              '</button>' +
-            '</div>' +
-            (target.text ? '<p class="post-text">' + esc(target.text) + '</p>' : '') +
-            (target.imageUrl ? '<img class="post-image" src="' + esc(target.imageUrl) + '" alt="Фото" loading="lazy">' : '') +
-          '</div>';
-      } else {
-        contentHtml = '<p class="repost-label">Репост</p>' +
-          '<div class="repost-quote repost-hidden"><p class="hint">Исходная запись недоступна</p></div>';
-      }
+      var ra = post.repostAuthor;
+      contentHtml = '<p class="repost-label">Репост</p>' +
+        '<div class="repost-quote">' +
+          (ra
+            ? '<div class="post-head">' +
+                '<button type="button" class="post-author" data-act="open-user" data-id="' + esc(ra.id) + '">' +
+                  avatarHtml(ra, 'sm') +
+                  '<span class="post-author-text">' +
+                    '<span class="post-name">' + esc(ra.name || ra.nick) + '</span>' +
+                    '<span class="post-nick">@' + esc(ra.nick) + '</span>' +
+                  '</span>' +
+                '</button>' +
+              '</div>'
+            : '') +
+          (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
+          (post.imageUrl ? '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">' : '') +
+        '</div>';
     } else {
       contentHtml = (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
         (post.imageUrl ? '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">' : '');
     }
-    var actionsHtml = '';
-    if (target) {
-      actionsHtml = '<div class="post-actions">' +
-        '<button type="button" class="post-action' + (liked ? ' liked' : '') + '" data-act="like" data-id="' + esc(target.id) + '" aria-label="Нравится">' + (liked ? ICON.heartFilled : ICON.heart) + '<span>' + (target.likeIds.length ? target.likeIds.length : '') + '</span></button>' +
-        '<button type="button" class="post-action" data-act="comments" data-id="' + esc(target.id) + '" aria-label="Комментарии">' + ICON.comment + '<span>' + (target.commentsCount ? target.commentsCount : '') + '</span></button>' +
-        (target.authorId !== me.id
-          ? '<button type="button" class="post-action" data-act="repost" data-id="' + esc(target.id) + '" aria-label="Репост">' + ICON.repost + '</button>'
-          : '') +
-      '</div>';
-    }
+    var repostTarget = isRepost ? post.repostOf : post.id;
     return '<article class="card post-card" data-post="' + esc(post.id) + '">' +
       '<div class="post-head">' +
         '<button type="button" class="post-author" data-act="open-user" data-id="' + esc(post.author.id) + '">' +
@@ -926,7 +913,13 @@
         '<button type="button" class="icon-btn plain post-menu" data-act="post-menu" data-id="' + esc(post.id) + '" aria-label="Действия">⋯</button>' +
       '</div>' +
       contentHtml +
-      actionsHtml +
+      '<div class="post-actions">' +
+        '<button type="button" class="post-action' + (liked ? ' liked' : '') + '" data-act="like" data-id="' + esc(post.id) + '" aria-label="Нравится">' + (liked ? ICON.heartFilled : ICON.heart) + '<span>' + (post.likeIds.length ? post.likeIds.length : '') + '</span></button>' +
+        '<button type="button" class="post-action" data-act="comments" data-id="' + esc(post.id) + '" aria-label="Комментарии">' + ICON.comment + '<span>' + (post.commentsCount ? post.commentsCount : '') + '</span></button>' +
+        (!mine && repostTarget
+          ? '<button type="button" class="post-action" data-act="repost" data-id="' + esc(repostTarget) + '" aria-label="Репост">' + ICON.repost + '</button>'
+          : '') +
+      '</div>' +
       commentsHtml +
     '</article>';
   }
@@ -1256,26 +1249,15 @@
     var prof = row.social_profiles || {};
     var likes = row.social_likes || [];
     var comments = row.social_comments || [];
-    var repost = null;
-    if (row.repost) {
-      var rp = row.repost.social_profiles || {};
-      var rl = row.repost.social_likes || [];
-      var rc = row.repost.social_comments || [];
-      repost = {
-        id: row.repost.id,
-        authorId: row.repost.author_id,
-        text: row.repost.text || '',
-        imageUrl: row.repost.image_url || '',
-        createdAt: row.repost.created_at,
-        author: {
-          id: row.repost.author_id,
-          nick: rp.nick || '',
-          name: rp.name || '',
-          gender: rp.gender || 'm',
-          avatar_url: rp.avatar_url || ''
-        },
-        likeIds: rl.map(function (x) { return x.user_id; }),
-        commentsCount: rc.length
+    var repostAuthor = null;
+    if (row.repost_author_id) {
+      var rp = row.repost_author || {};
+      repostAuthor = {
+        id: row.repost_author_id,
+        nick: rp.nick || '',
+        name: rp.name || '',
+        gender: rp.gender || 'm',
+        avatar_url: rp.avatar_url || ''
       };
     }
     return {
@@ -1284,7 +1266,7 @@
       text: row.text || '',
       imageUrl: row.image_url || '',
       repostOf: row.repost_of || null,
-      repost: repost,
+      repostAuthor: repostAuthor,
       createdAt: row.created_at,
       author: {
         id: row.author_id,
@@ -1298,7 +1280,7 @@
     };
   }
 
-  var POST_FIELDS = 'id, author_id, text, image_url, repost_of, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id), repost:social_posts!social_posts_repost_of_fkey(id, author_id, text, image_url, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id))';
+  var POST_FIELDS = 'id, author_id, text, image_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
 
   function loadFeed(reset) {
     if (state.feedBusy || !me) return;
@@ -1348,7 +1330,6 @@
     for (var l = 0; l < lists.length; l++) {
       for (var i = 0; i < lists[l].length; i++) {
         if (lists[l][i].id === postId) return lists[l][i];
-        if (lists[l][i].repost && lists[l][i].repost.id === postId) return lists[l][i].repost;
       }
     }
     return null;
@@ -1359,7 +1340,6 @@
     for (var l = 0; l < lists.length; l++) {
       for (var i = 0; i < lists[l].length; i++) {
         if (lists[l][i].id === postId) fn(lists[l][i]);
-        if (lists[l][i].repost && lists[l][i].repost.id === postId) fn(lists[l][i].repost);
       }
     }
   }
@@ -2036,23 +2016,19 @@
     var post = getPost(postId);
     if (!post) return;
     var isRepost = !!post.repostOf;
-    var target = isRepost ? post.repost : post;
     var canDelete = post.authorId === me.id || me.is_admin;
     var html = '';
     if (canDelete) {
       html += '<button type="button" class="settings-row" data-act="delete-post" data-id="' + esc(post.id) + '"><span>' + (isRepost ? 'Удалить репост' : 'Удалить запись') + '</span><span class="value">›</span></button>';
     }
     if (post.authorId !== me.id) {
-      var repostId = isRepost ? (target ? target.id : '') : post.id;
+      var repostId = isRepost ? post.repostOf : post.id;
       if (repostId) {
         html += '<button type="button" class="settings-row" data-act="repost" data-id="' + esc(repostId) + '"><span>Репостнуть к себе</span><span class="value">›</span></button>';
       }
     }
-    var reportId = isRepost ? (target ? target.id : '') : post.id;
-    if (reportId) {
-      html += '<button type="button" class="settings-row" data-act="report-post" data-id="' + esc(reportId) + '"><span>Пожаловаться</span><span class="value">›</span></button>';
-    }
-    html += '<button type="button" class="settings-row" data-act="open-user" data-id="' + esc(post.authorId) + '"><span>Открыть профиль</span><span class="value">›</span></button>';
+    html += '<button type="button" class="settings-row" data-act="report-post" data-id="' + esc(post.id) + '"><span>Пожаловаться</span><span class="value">›</span></button>' +
+      '<button type="button" class="settings-row" data-act="open-user" data-id="' + esc(post.authorId) + '"><span>Открыть профиль</span><span class="value">›</span></button>';
     openSheet(isRepost ? 'Репост' : 'Запись', html);
   }
 
@@ -2090,41 +2066,62 @@
   function toggleRepost(originalId) {
     if (!me || !originalId) return;
     closeSheet();
-    var orig = getPost(originalId);
-    if (orig && orig.authorId === me.id) {
-      toast('Это ваша запись');
-      return;
-    }
+    var postFields = 'id, author_id, text, image_url, repost_of';
     sb.from('social_posts')
-      .select('id')
-      .eq('author_id', me.id)
-      .eq('repost_of', originalId)
-      .limit(1)
+      .select(postFields)
+      .eq('id', originalId)
+      .maybeSingle()
       .then(function (res) {
-        if (res.error) { toast('Не удалось выполнить репост'); return; }
-        var existing = res.data && res.data[0];
-        if (existing) {
-          return sb.from('social_posts').delete().eq('id', existing.id).then(function (del) {
-            if (del.error) { toast('Не удалось убрать репост'); return; }
-            removePost(existing.id);
-            toast('Репост убран');
-            refreshAfterRepost();
-          });
-        }
+        if (res.error || !res.data) return null;
+        var orig = res.data;
+        if (!orig.repost_of) return orig;
         return sb.from('social_posts')
-          .insert({ author_id: me.id, text: '', repost_of: originalId })
+          .select(postFields)
+          .eq('id', orig.repost_of)
+          .maybeSingle()
+          .then(function (res2) { return res2.data || null; });
+      })
+      .then(function (orig) {
+        if (!orig) { toast('Запись недоступна'); return; }
+        if (orig.author_id === me.id) { toast('Это ваша запись'); return; }
+        var realId = orig.id;
+        return sb.from('social_posts')
           .select('id')
-          .single()
-          .then(function (ins) {
-            if (ins.error) {
-              var msg = ins.error.message || '';
-              if (/duplicate key/i.test(msg)) toast('Вы уже репостнули эту запись');
-              else if (/row-level security/i.test(msg)) toast('Нельзя репостнуть эту запись');
-              else toast('Не удалось репостнуть');
-              return;
+          .eq('author_id', me.id)
+          .eq('repost_of', realId)
+          .limit(1)
+          .then(function (r2) {
+            if (r2.error) { toast('Не удалось выполнить репост'); return; }
+            var existing = r2.data && r2.data[0];
+            if (existing) {
+              return sb.from('social_posts').delete().eq('id', existing.id).then(function (del) {
+                if (del.error) { toast('Не удалось убрать репост'); return; }
+                removePost(existing.id);
+                toast('Репост убран');
+                refreshAfterRepost();
+              });
             }
-            toast('Репост у вас на странице');
-            refreshAfterRepost();
+            return sb.from('social_posts')
+              .insert({
+                author_id: me.id,
+                text: orig.text || '',
+                image_url: orig.image_url || null,
+                repost_of: realId,
+                repost_author_id: orig.author_id
+              })
+              .select('id')
+              .single()
+              .then(function (ins) {
+                if (ins.error) {
+                  var msg = ins.error.message || '';
+                  if (/duplicate key/i.test(msg)) toast('Вы уже репостнули эту запись');
+                  else if (/row-level security/i.test(msg)) toast('Нельзя репостнуть эту запись');
+                  else toast('Не удалось репостнуть');
+                  return;
+                }
+                toast('Репост у вас на странице');
+                refreshAfterRepost();
+              });
           });
       }).catch(function () { toast('Нет связи с сервером'); });
   }

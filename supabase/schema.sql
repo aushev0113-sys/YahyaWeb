@@ -36,12 +36,14 @@ create table if not exists public.social_posts (
   text text not null default '' check (char_length(text) <= 4000),
   image_url text,
   repost_of uuid references public.social_posts(id) on delete cascade,
+  repost_author_id uuid references public.social_profiles(id) on delete set null,
   created_at timestamptz not null default now(),
   constraint social_posts_content_check check (char_length(text) > 0 or image_url is not null or repost_of is not null)
 );
 
 -- Обновление уже созданной таблицы: репосты чужих записей.
 alter table public.social_posts add column if not exists repost_of uuid references public.social_posts(id) on delete cascade;
+alter table public.social_posts add column if not exists repost_author_id uuid references public.social_profiles(id) on delete set null;
 alter table public.social_posts drop constraint if exists social_posts_check;
 alter table public.social_posts drop constraint if exists social_posts_content_check;
 alter table public.social_posts add constraint social_posts_content_check
