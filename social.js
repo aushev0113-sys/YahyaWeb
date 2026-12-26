@@ -1,0 +1,2082 @@
+(function () {
+  'use strict';
+
+  var CFG = window.YAHYA_SOCIAL_CONFIG || {};
+  var LOCAL_KEY = 'yahyaSocialConfig';
+  var PAGE_LIMIT = 20;
+
+  var ICON = {
+    heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    heartFilled: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 17 15h-5.6l-3.8 3v-3H7a2.5 2.5 0 0 1-2.5-2.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor"/><path d="m5 17 4.6-4.2 3.2 2.8 2.5-2.2L19.5 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H11l-4.4 3.4a.6.6 0 0 1-1-.5V16H6.5A2.5 2.5 0 0 1 4 13.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4.5 16-3.6-6.2L4 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
+  };
+
+  var sb = null;
+  var session = null;
+  var me = null;
+  var config = null;
+
+  var state = {
+    ready: false,
+    view: 'setup',
+    authMode: 'signin',
+    authForm: { email: '', password: '', nick: '', name: '' },
+    authBusy: false,
+    signupGender: '',
+    recoveryMode: false,
+    composeText: '',
+    composeImage: null,
+    composeBusy: false,
+    feed: [],
+    feedBusy: false,
+    feedLoaded: false,
+    feedDone: false,
+    commentsOpen: {},
+    comments: {},
+    follows: {},
+    blocked: {},
+    people: [],
+    peopleQuery: '',
+    peopleBusy: false,
+    peopleLoaded: false,
+    peopleSeq: 0,
+    chats: [],
+    chatsBusy: false,
+    chatsLoaded: false,
+    activeChatId: null,
+    chatOther: null,
+    messages: [],
+    chatSending: false,
+    chatTimer: null,
+    profilePosts: [],
+    profilePostsBusy: false,
+    profilePostsLoaded: false,
+    profileEdit: false,
+    meBusy: false,
+    prevView: 'feed',
+    user: null,
+    userId: null,
+    userPosts: [],
+    userPostsBusy: false,
+    userPostsLoaded: false,
+    pickTarget: null
+  };
+
+  // MARK: - Helpers
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function val(id) {
+    var el = $(id);
+    return el ? el.value : '';
+  }
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function pad2(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+
+  function newId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  }
+
+  var toastTimer = null;
+
+  function toast(message) {
+    var el = $('socialToast');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2600);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function legacyCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '-1000px';
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    document.body.removeChild(area);
+    return ok;
+  }
+
+  function genderLabel(g) {
+    return g === 'f' ? 'Женщина' : 'Мужчина';
+  }
+
+  function visibilityLabel(v) {
+    if (v === 'men') return 'только мужчины';
+    if (v === 'women') return 'только женщины';
+    if (v === 'followers') return 'только подписчики';
+    return 'все';
+  }
+
+  function timeAgo(iso) {
+    if (!iso) return '';
+    var t = new Date(iso).getTime();
+    if (!t) return '';
+    var diff = Math.max(0, Date.now() - t);
+    var m = Math.floor(diff / 60000);
+    if (m < 1) return 'только что';
+    if (m < 60) return m + ' мин';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + ' ч';
+    var d = Math.floor(h / 24);
+    if (d === 1) return 'вчера';
+    if (d < 7) return d + ' дн';
+    var date = new Date(t);
+    try {
+      return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+    } catch (err) {
+      return pad2(date.getDate()) + '.' + pad2(date.getMonth() + 1);
+    }
+  }
+
+  function timeShort(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (!d.getTime()) return '';
+    var now = new Date();
+    if (d.toDateString() === now.toDateString()) return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    return pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1);
+  }
+
+  function chatTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (!d.getTime()) return '';
+    var now = new Date();
+    var hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (d.toDateString() === now.toDateString()) return hm;
+    return pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + ' ' + hm;
+  }
+
+  function avatarHtml(profile, size) {
+    var p = profile || {};
+    var cls = 'avatar avatar-' + (size || 'sm') + ' ' + (p.gender === 'f' ? 'avatar-f' : 'avatar-m');
+    if (p.avatar_url) {
+      return '<span class="' + cls + '"><img src="' + esc(p.avatar_url) + '" alt="" loading="lazy"></span>';
+    }
+    var letter = String(p.name || p.nick || '?').trim().charAt(0).toUpperCase();
+    return '<span class="' + cls + '">' + esc(letter) + '</span>';
+  }
+
+  // MARK: - Config
+
+  function currentLocalConfig() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
+      if (saved && saved.url && saved.key) return saved;
+    } catch (err) {}
+    return null;
+  }
+
+  function readConfig() {
+    var url = String(CFG.url || '').trim();
+    var key = String(CFG.key || '').trim();
+    if (!url || !key) {
+      var saved = currentLocalConfig();
+      if (saved) { url = String(saved.url).trim(); key = String(saved.key).trim(); }
+    }
+    if (!url || !key) return null;
+    return { url: url.replace(/\/+$/, ''), key: key };
+  }
+
+  function saveSetup() {
+    var url = val('setupUrl').trim();
+    var key = val('setupKey').trim();
+    if (!/^https:\/\/\S+$/i.test(url)) {
+      toast('Адрес должен начинаться с https://');
+      return;
+    }
+    if (!key) {
+      toast('Вставьте anon public key');
+      return;
+    }
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify({ url: url, key: key }));
+    } catch (err) {}
+    window.location.reload();
+  }
+
+  function copySchema() {
+    fetch('supabase/schema.sql').then(function (res) {
+      return res.text();
+    }).then(function (text) {
+      return copyText(text).then(function () {
+        toast('SQL скопирован — вставьте его в SQL Editor');
+      });
+    }).catch(function () {
+      toast('Не удалось скопировать');
+    });
+  }
+
+  // MARK: - Auth
+
+  function authErrorText(error) {
+    var msg = error && error.message ? String(error.message) : '';
+    var code = error && error.code ? String(error.code) : '';
+    if (/invalid login credentials/i.test(msg)) return 'Неверная почта или пароль';
+    if (/email not confirmed/i.test(msg)) return 'Почта не подтверждена — проверьте письмо';
+    if (/user already registered/i.test(msg)) return 'Эта почта уже зарегистрирована';
+    if (/password/i.test(msg) && /(at least|short)/i.test(msg)) return 'Пароль слишком короткий (минимум 6 символов)';
+    if (/rate limit|too many/i.test(msg) || code === 'over_email_send_rate_limit') return 'Слишком много попыток. Попробуйте через несколько минут';
+    if (/failed to fetch|network/i.test(msg)) return 'Нет связи с сервером';
+    return msg || 'Что-то пошло не так';
+  }
+
+  function showAuthError(msg) {
+    var err = $('authError');
+    var info = $('authInfo');
+    if (err) { err.textContent = msg; err.hidden = false; }
+    if (info) info.hidden = true;
+  }
+
+  function showAuthInfo(msg) {
+    var err = $('authError');
+    var info = $('authInfo');
+    if (info) { info.textContent = msg; info.hidden = false; }
+    if (err) err.hidden = true;
+  }
+
+  function submitAuth() {
+    var email = val('authEmail').trim();
+    var password = val('authPassword');
+    if (!email || !password) {
+      showAuthError('Введите почту и пароль');
+      return;
+    }
+    if (state.authBusy) return;
+    if (state.authMode === 'signin') {
+      state.authBusy = true;
+      sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
+        state.authBusy = false;
+        if (res.error) { showAuthError(authErrorText(res.error)); return; }
+        if (res.data && res.data.session && !session) startSession(res.data.session);
+      }).catch(function () {
+        state.authBusy = false;
+        showAuthError('Нет связи с сервером');
+      });
+      return;
+    }
+    var nick = val('authNick').trim();
+    var name = val('authName').trim();
+    if (!/^[A-Za-z0-9_.]{3,24}$/.test(nick)) {
+      showAuthError('Ник: 3–24 символа, латиница, цифры, _ и .');
+      return;
+    }
+    if (password.length < 6) {
+      showAuthError('Пароль должен быть не короче 6 символов');
+      return;
+    }
+    if (!name) {
+      showAuthError('Введите имя');
+      return;
+    }
+    if (!state.signupGender) {
+      showAuthError('Выберите пол');
+      return;
+    }
+    state.authBusy = true;
+    sb.rpc('social_nick_taken', { nick_to_check: nick }).then(function (res) {
+      if (res.error) throw res.error;
+      if (res.data) {
+        state.authBusy = false;
+        showAuthError('Этот ник уже занят');
+        return null;
+      }
+      return sb.auth.signUp({
+        email: email,
+        password: password,
+        options: { data: { nick: nick, name: name, gender: state.signupGender } }
+      });
+    }).then(function (res) {
+      if (!res) return;
+      state.authBusy = false;
+      if (res.error) { showAuthError(authErrorText(res.error)); return; }
+      if (res.data && res.data.session) {
+        if (!session) startSession(res.data.session);
+        return;
+      }
+      state.authMode = 'signin';
+      render();
+      showAuthInfo('Аккаунт создан. Подтвердите почту и войдите.');
+    }).catch(function (err) {
+      state.authBusy = false;
+      var msg = err && err.message ? err.message : 'Нет связи с сервером';
+      if (/duplicate key/i.test(msg)) showAuthError('Этот ник уже занят');
+      else if (/database error/i.test(msg)) showAuthError('Не удалось создать аккаунт. Попробуйте другой ник.');
+      else showAuthError(authErrorText(err));
+    });
+  }
+
+  function forgotPassword() {
+    var email = val('authEmail').trim();
+    if (!email) {
+      showAuthError('Введите почту, на которую зарегистрированы');
+      return;
+    }
+    sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).then(function (res) {
+      if (res.error) showAuthError(authErrorText(res.error));
+      else showAuthInfo('Письмо для смены пароля отправлено на ' + email);
+    }).catch(function () {
+      showAuthError('Нет связи с сервером');
+    });
+  }
+
+  function savePassword() {
+    var pwd = val('recoverPassword');
+    var err = $('recoverError');
+    if (pwd.length < 6) {
+      if (err) { err.textContent = 'Пароль должен быть не короче 6 символов'; err.hidden = false; }
+      return;
+    }
+    sb.auth.updateUser({ password: pwd }).then(function (res) {
+      if (res.error) {
+        if (err) { err.textContent = authErrorText(res.error); err.hidden = false; }
+        return;
+      }
+      state.recoveryMode = false;
+      toast('Пароль обновлён');
+      if (session && !me) {
+        startSession(session);
+      } else if (!session) {
+        sb.auth.getSession().then(function (r) {
+          if (r.data && r.data.session) startSession(r.data.session);
+          else { state.view = 'auth'; render(); }
+        });
+      } else {
+        render();
+      }
+    }).catch(function () {
+      if (err) { err.textContent = 'Нет связи с сервером'; err.hidden = false; }
+    });
+  }
+
+  // MARK: - Session
+
+  function loadMe() {
+    var uid = session.user.id;
+    return sb.from('social_profiles').select('*').eq('id', uid).maybeSingle().then(function (res) {
+      if (res.data) { me = res.data; return true; }
+      var md = session.user.user_metadata || {};
+      var nick = String(md.nick || '').trim() || ('user_' + uid.replace(/-/g, '').slice(0, 8));
+      var gender = md.gender === 'f' ? 'f' : 'm';
+      return sb.from('social_profiles').insert({
+        id: uid,
+        nick: nick,
+        name: String(md.name || '').slice(0, 60),
+        gender: gender
+      }).select().single().then(function (ins) {
+        if (ins.data) { me = ins.data; return true; }
+        toast(ins.error ? ('Не удалось загрузить профиль: ' + ins.error.message) : 'Не удалось загрузить профиль');
+        return false;
+      });
+    }).catch(function () {
+      toast('Нет связи с сервером');
+      return false;
+    });
+  }
+
+  function loadFollows() {
+    return sb.from('social_follows').select('following_id').eq('follower_id', me.id).then(function (res) {
+      var next = {};
+      (res.data || []).forEach(function (row) { next[row.following_id] = true; });
+      state.follows = next;
+    }).catch(function () {});
+  }
+
+  function loadBlocks() {
+    return sb.from('social_blocks').select('blocked_id').eq('blocker_id', me.id).then(function (res) {
+      var next = {};
+      (res.data || []).forEach(function (row) { next[row.blocked_id] = true; });
+      state.blocked = next;
+    }).catch(function () {});
+  }
+
+  function startSession(sess) {
+    if (!sess || !sess.user) return;
+    if (session && session.user && session.user.id === sess.user.id && me) {
+      session = sess;
+      return;
+    }
+    session = sess;
+    state.ready = false;
+    state.view = 'feed';
+    state.authForm = { email: '', password: '', nick: '', name: '' };
+    render();
+    loadMe().then(function (ok) {
+      state.ready = true;
+      if (!ok) { render(); return; }
+      Promise.all([loadFollows(), loadBlocks()]).then(function () {
+        render();
+        loadFeed(true);
+      });
+    });
+  }
+
+  function endSession() {
+    stopChatPolling();
+    session = null;
+    me = null;
+    state.ready = true;
+    state.view = 'auth';
+    state.authMode = 'signin';
+    state.authBusy = false;
+    state.feed = [];
+    state.feedBusy = false;
+    state.feedLoaded = false;
+    state.feedDone = false;
+    state.commentsOpen = {};
+    state.comments = {};
+    state.people = [];
+    state.peopleQuery = '';
+    state.peopleBusy = false;
+    state.peopleLoaded = false;
+    state.chats = [];
+    state.chatsBusy = false;
+    state.chatsLoaded = false;
+    state.activeChatId = null;
+    state.chatOther = null;
+    state.messages = [];
+    state.chatSending = false;
+    state.profilePosts = [];
+    state.profilePostsBusy = false;
+    state.profilePostsLoaded = false;
+    state.profileEdit = false;
+    state.follows = {};
+    state.blocked = {};
+    state.user = null;
+    state.userId = null;
+    state.userPosts = [];
+    state.userPostsBusy = false;
+    state.userPostsLoaded = false;
+    state.composeText = '';
+    state.composeImage = null;
+    state.composeBusy = false;
+    state.prevView = 'feed';
+    render();
+  }
+
+  function logout() {
+    stopChatPolling();
+    sb.auth.signOut().then(function () {
+      endSession();
+    }).catch(function () {
+      endSession();
+    });
+  }
+
+  // MARK: - Render
+
+  function render() {
+    var root = $('socialView');
+    if (!root) return;
+    var tabbar = $('socialTabbar');
+    var signedIn = !!(session && me && state.ready);
+    if (tabbar) tabbar.hidden = !signedIn || state.view === 'chat';
+    var activeTab = '';
+    if (state.view === 'feed') activeTab = 'feed';
+    else if (state.view === 'people') activeTab = 'people';
+    else if (state.view === 'chats' || state.view === 'chat') activeTab = 'chats';
+    else if (state.view === 'profile') activeTab = 'profile';
+    var tabs = document.querySelectorAll('#socialTabbar .tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle('active', tabs[i].getAttribute('data-soc-tab') === activeTab);
+    }
+    root.className = 'view social-view' + (state.view === 'chat' ? ' chat-view' : '');
+    if (state.view !== 'chat') stopChatPolling();
+    if (!state.ready) {
+      root.innerHTML = '<div class="social-center"><div class="progress-spinner"></div><p class="hint">Загрузка…</p></div>';
+      return;
+    }
+    if (!config) { renderSetup(root); return; }
+    if (state.recoveryMode) { renderRecover(root); return; }
+    if (!session || !me) { renderAuth(root); return; }
+    if (state.view === 'feed') { renderFeed(root); return; }
+    if (state.view === 'people') { renderPeople(root); return; }
+    if (state.view === 'chats') { renderChats(root); return; }
+    if (state.view === 'chat') { renderChat(root); return; }
+    if (state.view === 'profile') { renderProfile(root); return; }
+    if (state.view === 'user') { renderUser(root); return; }
+    renderFeed(root);
+  }
+
+  function renderSetup(root) {
+    var saved = currentLocalConfig() || {};
+    root.innerHTML =
+      '<div class="social-hero">' +
+        '<img class="social-hero-logo" src="assets/logo.png" alt="Яхья">' +
+        '<h1>Сообщество Яхьи</h1>' +
+        '<p class="hint">Лента, фотографии и личные сообщения. Соцсеть работает на бесплатной базе Supabase — её нужно подключить один раз.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Как подключить</p>' +
+        '<ol class="social-steps">' +
+          '<li>Создайте бесплатный проект на <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>.</li>' +
+          '<li>В проекте откройте <b>SQL Editor → New query</b>, вставьте файл <a href="supabase/schema.sql" target="_blank" rel="noopener">schema.sql</a>, нажмите <b>Run</b>. <button type="button" class="btn small" data-act="copy-schema">Скопировать SQL</button></li>' +
+          '<li>В <b>Authentication → Sign In / Providers → Email</b> выключите <b>Confirm email</b>, чтобы регистрация была без письма.</li>' +
+          '<li>В <b>Settings → API</b> скопируйте <b>Project URL</b> и <b>anon public key</b>.</li>' +
+        '</ol>' +
+        '<p class="hint">Впишите их в файл <code>data/social-config.js</code> — или в поля ниже, тогда соцсеть откроется на этом устройстве.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Подключение</p>' +
+        '<div class="form-stack">' +
+          '<input class="social-input" id="setupUrl" type="url" placeholder="Project URL: https://xxxx.supabase.co" autocomplete="off" autocapitalize="off" value="' + esc(saved.url || '') + '">' +
+          '<input class="social-input" id="setupKey" type="text" placeholder="anon public key" autocomplete="off" autocapitalize="off" value="' + esc(saved.key || '') + '">' +
+          '<button type="button" class="btn gold" data-act="setup-save" style="width:100%">Подключить</button>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderAuth(root) {
+    var signup = state.authMode === 'signup';
+    var f = state.authForm;
+    var html = '<div class="social-hero">' +
+        '<img class="social-hero-logo" src="assets/logo.png" alt="Яхья">' +
+        '<h1>Сообщество</h1>' +
+        '<p class="hint">Один аккаунт: лента, фотографии, личные сообщения. При регистрации выберите пол — он нужен для настроек видимости и после регистрации не меняется.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="segmented social-auth-tabs">' +
+          '<button type="button" data-act="auth-mode" data-mode="signin" class="' + (!signup ? 'active' : '') + '">Вход</button>' +
+          '<button type="button" data-act="auth-mode" data-mode="signup" class="' + (signup ? 'active' : '') + '">Регистрация</button>' +
+        '</div>' +
+        '<div class="form-stack social-auth-form">' +
+          '<input class="social-input" id="authEmail" type="email" placeholder="Почта" autocomplete="email" autocapitalize="off" inputmode="email" value="' + esc(f.email) + '">' +
+          '<input class="social-input" id="authPassword" type="password" placeholder="Пароль" autocomplete="' + (signup ? 'new-password' : 'current-password') + '" value="' + esc(f.password) + '">';
+    if (signup) {
+      html += '<input class="social-input" id="authNick" type="text" placeholder="Ник (латиница, цифры, _ и .)" autocomplete="username" autocapitalize="off" maxlength="24" value="' + esc(f.nick) + '">' +
+        '<input class="social-input" id="authName" type="text" placeholder="Имя" autocomplete="name" maxlength="60" value="' + esc(f.name) + '">' +
+        '<p class="eyebrow" style="margin:6px 0 0">Пол</p>' +
+        '<div class="segmented social-auth-tabs">' +
+          '<button type="button" data-act="pick-gender" data-gender="m" class="' + (state.signupGender === 'm' ? 'active' : '') + '">Мужчина</button>' +
+          '<button type="button" data-act="pick-gender" data-gender="f" class="' + (state.signupGender === 'f' ? 'active' : '') + '">Женщина</button>' +
+        '</div>' +
+        '<p class="hint" style="padding:0">Пол сохраняется в аккаунте и не меняется — так работают настройки видимости.</p>';
+    }
+    html += '<p class="social-error" id="authError" hidden></p>' +
+        '<p class="social-info" id="authInfo" hidden></p>' +
+        '<button type="button" class="btn gold" data-act="submit-auth" style="width:100%">' + (signup ? 'Зарегистрироваться' : 'Войти') + '</button>';
+    if (!signup) {
+      html += '<button type="button" class="link-btn" data-act="forgot">Забыли пароль?</button>';
+    }
+    html += '</div></div>';
+    root.innerHTML = html;
+  }
+
+  function renderRecover(root) {
+    root.innerHTML =
+      '<div class="social-hero">' +
+        '<img class="social-hero-logo" src="assets/logo.png" alt="Яхья">' +
+        '<h1>Новый пароль</h1>' +
+        '<p class="hint">Придумайте новый пароль для входа в сообщество.</p>' +
+      '</div>' +
+      '<div class="card"><div class="form-stack">' +
+        '<input class="social-input" id="recoverPassword" type="password" placeholder="Новый пароль (минимум 6 символов)" autocomplete="new-password">' +
+        '<p class="social-error" id="recoverError" hidden></p>' +
+        '<button type="button" class="btn gold" data-act="save-password" style="width:100%">Сохранить пароль</button>' +
+      '</div></div>';
+  }
+
+  function renderFeed(root) {
+    var composer = '<div class="card social-composer">' +
+        '<p class="eyebrow">Новая запись</p>' +
+        '<textarea class="social-textarea" id="composeText" placeholder="Чем поделитесь?" maxlength="4000">' + esc(state.composeText) + '</textarea>' +
+        (state.composeImage
+          ? '<div class="compose-photo"><img src="' + esc(state.composeImage.url) + '" alt="Фото"><button type="button" class="icon-btn plain compose-remove" data-act="remove-compose-image" aria-label="Убрать фото">✕</button></div>'
+          : '') +
+        '<div class="compose-row">' +
+          '<button type="button" class="btn small" data-act="pick-compose-image">' + ICON.image + '<span>Фото</span></button>' +
+          '<span class="hint compose-vis">Видно: ' + esc(visibilityLabel(me.visibility)) + '</span>' +
+          '<button type="button" class="btn gold small" data-act="publish"' + (state.composeBusy ? ' disabled' : '') + '>' + (state.composeBusy ? 'Публикуем…' : 'Опубликовать') + '</button>' +
+        '</div>' +
+      '</div>';
+    var list = '';
+    if (!state.feed.length) {
+      list = '<div class="social-empty"><p class="hint">' + (state.feedBusy ? 'Загружаем ленту…' : 'Пока нет записей. Напишите первую!') + '</p></div>';
+    } else {
+      for (var i = 0; i < state.feed.length; i++) list += postCard(state.feed[i]);
+      if (!state.feedDone) {
+        list += '<button type="button" class="btn more-btn" data-act="load-more"' + (state.feedBusy ? ' disabled' : '') + '>' + (state.feedBusy ? 'Загрузка…' : 'Показать ещё') + '</button>';
+      }
+    }
+    root.innerHTML = composer + '<div class="social-list">' + list + '</div>';
+    if (!state.feedLoaded && !state.feedBusy) loadFeed(true);
+  }
+
+  function postCard(post) {
+    var liked = post.likeIds.indexOf(me.id) !== -1;
+    var mine = post.authorId === me.id;
+    var commentsOpen = !!state.commentsOpen[post.id];
+    var comments = state.comments[post.id] || [];
+    var commentsHtml = '';
+    if (commentsOpen) {
+      commentsHtml = '<div class="post-comments">';
+      for (var i = 0; i < comments.length; i++) {
+        var c = comments[i];
+        commentsHtml += '<div class="comment-row">' +
+          '<div class="comment-head">' +
+            '<span class="comment-name">' + esc(c.author.name || c.author.nick) + '</span>' +
+            '<span class="comment-time">' + esc(timeAgo(c.createdAt)) + '</span>' +
+            ((c.authorId === me.id || mine)
+              ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(post.id) + '">Убрать</button>'
+              : '') +
+          '</div>' +
+          '<div class="comment-text">' + esc(c.text) + '</div>' +
+        '</div>';
+      }
+      if (!comments.length) commentsHtml += '<p class="hint">Комментариев пока нет.</p>';
+      commentsHtml += '<div class="comment-input-row">' +
+        '<input class="social-input comment-input" id="commentInput-' + esc(post.id) + '" data-post="' + esc(post.id) + '" type="text" placeholder="Комментарий…" maxlength="1000">' +
+        '<button type="button" class="btn gold small" data-act="send-comment" data-id="' + esc(post.id) + '">Отправить</button>' +
+      '</div></div>';
+    }
+    return '<article class="card post-card" data-post="' + esc(post.id) + '">' +
+      '<div class="post-head">' +
+        '<button type="button" class="post-author" data-act="open-user" data-id="' + esc(post.author.id) + '">' +
+          avatarHtml(post.author, 'sm') +
+          '<span class="post-author-text">' +
+            '<span class="post-name">' + esc(post.author.name || post.author.nick) + '</span>' +
+            '<span class="post-nick">@' + esc(post.author.nick) + ' · ' + esc(timeAgo(post.createdAt)) + '</span>' +
+          '</span>' +
+        '</button>' +
+        '<button type="button" class="icon-btn plain post-menu" data-act="post-menu" data-id="' + esc(post.id) + '" aria-label="Действия">⋯</button>' +
+      '</div>' +
+      (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
+      (post.imageUrl ? '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">' : '') +
+      '<div class="post-actions">' +
+        '<button type="button" class="post-action' + (liked ? ' liked' : '') + '" data-act="like" data-id="' + esc(post.id) + '" aria-label="Нравится">' + (liked ? ICON.heartFilled : ICON.heart) + '<span>' + (post.likeIds.length ? post.likeIds.length : '') + '</span></button>' +
+        '<button type="button" class="post-action" data-act="comments" data-id="' + esc(post.id) + '" aria-label="Комментарии">' + ICON.comment + '<span>' + (post.commentsCount ? post.commentsCount : '') + '</span></button>' +
+      '</div>' +
+      commentsHtml +
+    '</article>';
+  }
+
+  function renderPeople(root) {
+    root.innerHTML =
+      '<div class="view-head"><h1>Люди</h1></div>' +
+      '<input class="social-input" id="peopleSearch" type="search" placeholder="Поиск по имени или нику" autocomplete="off" value="' + esc(state.peopleQuery) + '">' +
+      '<div class="social-list" id="peopleList">' + peopleRowsHtml() + '</div>';
+    if (!state.peopleLoaded && !state.peopleBusy) loadPeople();
+  }
+
+  function peopleRowsHtml() {
+    if (!state.people.length) {
+      return '<div class="social-empty"><p class="hint">' + (state.peopleBusy ? 'Загружаем…' : (state.peopleQuery ? 'Никого не нашли' : 'Пока никого нет')) + '</p></div>';
+    }
+    var html = '';
+    for (var i = 0; i < state.people.length; i++) html += personRow(state.people[i]);
+    return html;
+  }
+
+  function personRow(p) {
+    var following = !!state.follows[p.id];
+    var self = p.id === me.id;
+    return '<div class="card person-card">' +
+      '<button type="button" class="person-open" data-act="open-user" data-id="' + esc(p.id) + '">' +
+        avatarHtml(p, 'md') +
+        '<span class="person-text">' +
+          '<span class="person-name">' + esc(p.name || p.nick) + '</span>' +
+          '<span class="person-sub">@' + esc(p.nick) + (p.city ? ' · ' + esc(p.city) : '') + '</span>' +
+          '<span class="person-sub">' + esc(genderLabel(p.gender)) + '</span>' +
+        '</span>' +
+      '</button>' +
+      (!self
+        ? '<button type="button" class="btn small' + (following ? '' : ' gold') + '" data-act="follow" data-id="' + esc(p.id) + '">' + (following ? 'Вы подписаны' : 'Подписаться') + '</button>'
+        : '') +
+    '</div>';
+  }
+
+  function renderProfile(root) {
+    var edit = state.profileEdit;
+    var visItems = [
+      { v: 'all', t: 'Все', d: 'Записи видят все пользователи' },
+      { v: 'men', t: 'Только мужчины', d: 'Записи видят только мужчины' },
+      { v: 'women', t: 'Только женщины', d: 'Записи видят только женщины' },
+      { v: 'followers', t: 'Только подписчики', d: 'Записи видят только те, кто на вас подписан' }
+    ];
+    var dmItems = [
+      { v: 'all', t: 'Все', d: 'Писать может любой пользователь' },
+      { v: 'same', t: 'Только своего пола', d: 'Писать могут только пользователи того же пола' },
+      { v: 'followers', t: 'Только подписчики', d: 'Писать могут только подписчики' },
+      { v: 'none', t: 'Никто', d: 'Личные сообщения отключены' }
+    ];
+    var editHtml = '';
+    if (edit) {
+      editHtml = '<div class="form-stack profile-edit">' +
+        '<label class="social-label">Имя<input class="social-input" id="profileName" type="text" maxlength="60" value="' + esc(me.name) + '"></label>' +
+        '<label class="social-label">Город<input class="social-input" id="profileCity" type="text" maxlength="60" value="' + esc(me.city) + '"></label>' +
+        '<label class="social-label">О себе<textarea class="social-textarea" id="profileBio" maxlength="400">' + esc(me.bio) + '</textarea></label>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn gold small" data-act="save-profile">Сохранить</button>' +
+          '<button type="button" class="btn small" data-act="cancel-edit-profile">Отмена</button>' +
+        '</div>' +
+      '</div>';
+    }
+    var postsHtml = '';
+    if (state.profilePosts.length) {
+      for (var i = 0; i < state.profilePosts.length; i++) postsHtml += postCard(state.profilePosts[i]);
+    } else {
+      postsHtml = '<div class="social-empty"><p class="hint">' + (state.profilePostsBusy ? 'Загружаем записи…' : 'У вас пока нет записей') + '</p></div>';
+    }
+    var blockedCount = Object.keys(state.blocked).length;
+    root.innerHTML =
+      '<div class="card profile-card">' +
+        '<div class="profile-top">' +
+          '<button type="button" class="avatar-btn" data-act="pick-avatar" aria-label="Сменить фото">' + avatarHtml(me, 'lg') + '</button>' +
+          '<div class="profile-names">' +
+            '<h1 class="profile-name">' + esc(me.name || me.nick) + '</h1>' +
+            '<p class="profile-nick">@' + esc(me.nick) + '</p>' +
+            '<div class="profile-pills">' +
+              '<span class="pill">' + esc(genderLabel(me.gender)) + '</span>' +
+              (me.city ? '<span class="pill">' + esc(me.city) + '</span>' : '') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        (me.bio ? '<p class="post-text profile-bio">' + esc(me.bio) + '</p>' : '') +
+        '<p class="hint" style="padding:0">Нажмите на фото, чтобы сменить аватар.</p>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small" data-act="' + (edit ? 'cancel-edit-profile' : 'edit-profile') + '">' + (edit ? 'Закрыть' : 'Редактировать') + '</button>' +
+        '</div>' +
+        editHtml +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Кто видит мои записи</p>' +
+        '<div class="settings-group">' + radioRows('visibility', me.visibility, visItems) + '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Кто может писать мне</p>' +
+        '<div class="settings-group">' + radioRows('dm', me.dm_policy, dmItems) + '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Мои записи</p>' +
+        '<div class="social-list">' + postsHtml + '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Ещё</p>' +
+        '<div class="settings-group">' +
+          '<button type="button" class="settings-row" data-act="rules"><span>Правила сообщества</span><span class="value">›</span></button>' +
+          (blockedCount ? '<button type="button" class="settings-row" data-act="blocked-list"><span>Заблокированные</span><span class="value">' + blockedCount + ' ›</span></button>' : '') +
+          '<button type="button" class="settings-row" data-act="logout"><span>Выйти</span><span class="value">›</span></button>' +
+        '</div>' +
+      '</div>';
+    if (!state.profilePostsLoaded && !state.profilePostsBusy) loadProfilePosts();
+  }
+
+  function radioRows(act, current, items) {
+    var html = '';
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var sel = it.v === current;
+      html += '<button type="button" class="radio-row' + (sel ? ' selected' : '') + '" data-act="' + act + '" data-v="' + esc(it.v) + '">' +
+        '<span class="radio-text"><span>' + esc(it.t) + '</span><span class="radio-desc">' + esc(it.d) + '</span></span>' +
+        (sel ? '<span>✓</span>' : '') +
+      '</button>';
+    }
+    return html;
+  }
+
+  function canViewUser(user) {
+    if (!user) return false;
+    if (user.visibility === 'all') return true;
+    if (user.visibility === 'men') return me.gender === 'm';
+    if (user.visibility === 'women') return me.gender === 'f';
+    if (user.visibility === 'followers') return !!state.follows[user.id];
+    return true;
+  }
+
+  function visibilityHintFor(user) {
+    if (user.visibility === 'men') return 'Записи видны только мужчинам';
+    if (user.visibility === 'women') return 'Записи видны только женщинам';
+    if (user.visibility === 'followers') return 'Записи видны только подписчикам';
+    return 'Записей пока нет';
+  }
+
+  function dmAllowed(u) {
+    if (!u || !me || u.id === me.id) return false;
+    if (state.blocked[u.id]) return false;
+    if (u.dm_policy === 'none') return false;
+    if (u.dm_policy === 'same') return u.gender === me.gender;
+    if (u.dm_policy === 'followers') return !!state.follows[u.id];
+    return true;
+  }
+
+  function dmHint(u) {
+    if (!u) return '';
+    if (u.dm_policy === 'none') return 'Пользователь отключил личные сообщения';
+    if (u.dm_policy === 'same') return 'Пишут только пользователи того же пола';
+    if (u.dm_policy === 'followers') return 'Написать можно после подписки на пользователя';
+    return '';
+  }
+
+  function renderUser(root) {
+    var u = state.user;
+    if (!u) {
+      root.innerHTML = '<div class="social-center"><div class="progress-spinner"></div></div>';
+      return;
+    }
+    var following = !!state.follows[u.id];
+    var blocked = !!state.blocked[u.id];
+    var allowed = dmAllowed(u);
+    var canView = canViewUser(u);
+    var postsHtml = '';
+    if (canView && state.userPosts.length) {
+      for (var i = 0; i < state.userPosts.length; i++) postsHtml += postCard(state.userPosts[i]);
+    } else if (state.userPostsBusy) {
+      postsHtml = '<div class="social-empty"><p class="hint">Загружаем записи…</p></div>';
+    } else {
+      postsHtml = '<div class="social-empty"><p class="hint">' + esc(canView ? 'Записей пока нет' : visibilityHintFor(u)) + '</p></div>';
+    }
+    root.innerHTML =
+      '<button type="button" class="back-btn" data-act="back-user">' + ICON.back + '<span>Назад</span></button>' +
+      '<div class="card profile-card">' +
+        '<div class="profile-top">' +
+          avatarHtml(u, 'lg') +
+          '<div class="profile-names">' +
+            '<h1 class="profile-name">' + esc(u.name || u.nick) + '</h1>' +
+            '<p class="profile-nick">@' + esc(u.nick) + '</p>' +
+            '<div class="profile-pills">' +
+              '<span class="pill">' + esc(genderLabel(u.gender)) + '</span>' +
+              (u.city ? '<span class="pill">' + esc(u.city) + '</span>' : '') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        (u.bio ? '<p class="post-text profile-bio">' + esc(u.bio) + '</p>' : '') +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small' + (following ? '' : ' gold') + '" data-act="follow" data-id="' + esc(u.id) + '">' + (following ? 'Вы подписаны' : 'Подписаться') + '</button>' +
+          (!blocked ? '<button type="button" class="btn small" data-act="open-chat-user" data-id="' + esc(u.id) + '"' + (allowed ? '' : ' disabled') + '>' + ICON.chat + '<span>Написать</span></button>' : '') +
+          '<button type="button" class="btn small" data-act="user-menu" data-id="' + esc(u.id) + '">⋯</button>' +
+        '</div>' +
+        (blocked
+          ? '<p class="hint">Пользователь заблокирован — его записи и сообщения скрыты.</p>'
+          : (!allowed ? '<p class="hint">' + esc(dmHint(u)) + '</p>' : '')) +
+      '</div>' +
+      '<div class="social-list">' + postsHtml + '</div>';
+    if (state.user && !state.userPostsLoaded && !state.userPostsBusy) {
+      if (!canView) state.userPostsLoaded = true;
+      else loadUserPosts();
+    }
+  }
+
+  function renderChats(root) {
+    var rows = '';
+    if (!state.chats.length) {
+      rows = '<div class="social-empty"><p class="hint">' + (state.chatsBusy ? 'Загружаем…' : 'Пока нет сообщений. Напишите кому-нибудь из раздела «Люди».') + '</p></div>';
+    } else {
+      for (var i = 0; i < state.chats.length; i++) rows += chatRow(state.chats[i]);
+    }
+    root.innerHTML = '<div class="view-head"><h1>Сообщения</h1></div><div class="social-list">' + rows + '</div>';
+    if (!state.chatsLoaded && !state.chatsBusy) loadChats();
+  }
+
+  function chatRow(c) {
+    var o = c.other || {};
+    var preview = c.last ? ((c.last.sender_id === me.id ? 'Вы: ' : '') + c.last.text) : 'Нет сообщений';
+    return '<button type="button" class="card chat-row" data-act="open-chat" data-id="' + esc(c.id) + '">' +
+      avatarHtml(o, 'md') +
+      '<span class="chat-row-text">' +
+        '<span class="chat-row-name">' + esc(o.name || o.nick || 'Пользователь') + '</span>' +
+        '<span class="chat-row-preview">' + esc(preview) + '</span>' +
+      '</span>' +
+      '<span class="chat-row-meta">' +
+        '<span class="chat-row-time">' + esc(c.last ? timeShort(c.last.created_at) : '') + '</span>' +
+        (c.unread ? '<span class="unread-badge">' + c.unread + '</span>' : '') +
+      '</span>' +
+    '</button>';
+  }
+
+  function renderChat(root) {
+    var o = state.chatOther;
+    if (!o) {
+      state.view = 'chats';
+      renderChats(root);
+      return;
+    }
+    var allowed = dmAllowed(o);
+    root.innerHTML =
+      '<div class="chat-head">' +
+        '<button type="button" class="icon-btn plain" data-act="back-chats" aria-label="Назад">' + ICON.back + '</button>' +
+        '<button type="button" class="chat-peer" data-act="open-user" data-id="' + esc(o.id) + '">' +
+          avatarHtml(o, 'sm') +
+          '<span class="chat-peer-text">' +
+            '<span class="chat-peer-name">' + esc(o.name || o.nick || 'Пользователь') + '</span>' +
+            '<span class="chat-peer-nick">@' + esc(o.nick || '') + '</span>' +
+          '</span>' +
+        '</button>' +
+        '<button type="button" class="icon-btn plain" data-act="user-menu" data-id="' + esc(o.id) + '" aria-label="Действия">⋯</button>' +
+      '</div>' +
+      '<div class="chat-messages" id="chatMessages">' + chatMessagesHtml() + '</div>' +
+      '<div class="chat-composer">' +
+        (allowed
+          ? '<input class="social-input chat-input" id="chatInput" type="text" placeholder="Сообщение…" maxlength="4000" autocomplete="off"><button type="button" class="btn gold chat-send" data-act="send-message" aria-label="Отправить">' + ICON.send + '</button>'
+          : '<p class="hint chat-blocked">' + esc(dmHint(o) || 'Сообщения ограничены') + '</p>') +
+      '</div>';
+    scrollChatToBottom();
+  }
+
+  function chatMessagesHtml() {
+    if (!state.messages.length) {
+      return '<div class="social-empty"><p class="hint">Сообщений пока нет. Напишите первым!</p></div>';
+    }
+    var html = '';
+    for (var i = 0; i < state.messages.length; i++) {
+      var m = state.messages[i];
+      var mine = m.sender_id === me.id;
+      html += '<div class="bubble-row' + (mine ? ' mine' : '') + '">' +
+        '<div class="bubble' + (mine ? ' mine' : '') + '">' +
+          '<div class="bubble-text">' + esc(m.text) + '</div>' +
+          '<div class="bubble-time">' + esc(chatTime(m.created_at)) + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+    return html;
+  }
+
+  function renderChatMessages() {
+    var el = $('chatMessages');
+    if (el) el.innerHTML = chatMessagesHtml();
+  }
+
+  function isNearBottom() {
+    return (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 320);
+  }
+
+  function scrollChatToBottom() {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  }
+
+  // MARK: - Data
+
+  function mapPost(row) {
+    var prof = row.social_profiles || {};
+    var likes = row.social_likes || [];
+    var comments = row.social_comments || [];
+    return {
+      id: row.id,
+      authorId: row.author_id,
+      text: row.text || '',
+      imageUrl: row.image_url || '',
+      createdAt: row.created_at,
+      author: {
+        id: row.author_id,
+        nick: prof.nick || '',
+        name: prof.name || '',
+        gender: prof.gender || 'm',
+        avatar_url: prof.avatar_url || ''
+      },
+      likeIds: likes.map(function (x) { return x.user_id; }),
+      commentsCount: comments.length
+    };
+  }
+
+  var POST_FIELDS = 'id, author_id, text, image_url, created_at, social_profiles(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
+
+  function loadFeed(reset) {
+    if (state.feedBusy || !me) return;
+    state.feedBusy = true;
+    if (reset) state.feedDone = false;
+    var q = sb.from('social_posts')
+      .select(POST_FIELDS)
+      .order('created_at', { ascending: false })
+      .limit(PAGE_LIMIT);
+    if (!reset && state.feed.length) {
+      q = q.lt('created_at', state.feed[state.feed.length - 1].createdAt);
+    }
+    q.then(function (res) {
+      state.feedBusy = false;
+      state.feedLoaded = true;
+      if (res.error) {
+        toast('Не удалось загрузить ленту');
+        if (state.view === 'feed') render();
+        return;
+      }
+      var rows = (res.data || []).map(mapPost);
+      if (reset) {
+        state.feed = rows;
+      } else {
+        var seen = {};
+        for (var i = 0; i < state.feed.length; i++) seen[state.feed[i].id] = true;
+        for (var j = 0; j < rows.length; j++) {
+          if (!seen[rows[j].id]) state.feed.push(rows[j]);
+        }
+      }
+      if (rows.length < PAGE_LIMIT) state.feedDone = true;
+      if (state.view === 'feed') render();
+    }).catch(function () {
+      state.feedBusy = false;
+      state.feedLoaded = true;
+      toast('Нет связи с сервером');
+      if (state.view === 'feed') render();
+    });
+  }
+
+  function allPostLists() {
+    return [state.feed, state.profilePosts, state.userPosts];
+  }
+
+  function getPost(postId) {
+    var lists = allPostLists();
+    for (var l = 0; l < lists.length; l++) {
+      for (var i = 0; i < lists[l].length; i++) {
+        if (lists[l][i].id === postId) return lists[l][i];
+      }
+    }
+    return null;
+  }
+
+  function eachPost(postId, fn) {
+    var lists = allPostLists();
+    for (var l = 0; l < lists.length; l++) {
+      for (var i = 0; i < lists[l].length; i++) {
+        if (lists[l][i].id === postId) fn(lists[l][i]);
+      }
+    }
+  }
+
+  function removePost(postId) {
+    var lists = allPostLists();
+    for (var l = 0; l < lists.length; l++) {
+      lists[l] = lists[l].filter(function (p) { return p.id !== postId; });
+    }
+    state.feed = lists[0];
+    state.profilePosts = lists[1];
+    state.userPosts = lists[2];
+  }
+
+  function toggleLike(postId) {
+    var post = getPost(postId);
+    if (!post) return;
+    var liked = post.likeIds.indexOf(me.id) !== -1;
+    var oldLikes = post.likeIds.slice();
+    if (liked) {
+      post.likeIds = post.likeIds.filter(function (x) { return x !== me.id; });
+      render();
+      sb.from('social_likes').delete().eq('post_id', postId).eq('user_id', me.id).then(function (res) {
+        if (res.error) { eachPost(postId, function (p) { p.likeIds = oldLikes.slice(); }); render(); toast('Не удалось убрать отметку'); }
+      }).catch(function () {});
+    } else {
+      post.likeIds = post.likeIds.concat([me.id]);
+      render();
+      sb.from('social_likes').insert({ post_id: postId, user_id: me.id }).then(function (res) {
+        if (res.error) { eachPost(postId, function (p) { p.likeIds = oldLikes.slice(); }); render(); toast('Не удалось поставить отметку'); }
+      }).catch(function () {});
+    }
+  }
+
+  function toggleComments(postId) {
+    if (state.commentsOpen[postId]) {
+      state.commentsOpen[postId] = false;
+      render();
+      return;
+    }
+    state.commentsOpen[postId] = true;
+    state.comments[postId] = state.comments[postId] || [];
+    render();
+    loadComments(postId);
+  }
+
+  function loadComments(postId) {
+    sb.from('social_comments')
+      .select('id, post_id, author_id, text, created_at, social_profiles(nick, name, avatar_url)')
+      .eq('post_id', postId)
+      .order('created_at', { ascending: true })
+      .limit(100)
+      .then(function (res) {
+        if (res.error) { toast('Не удалось загрузить комментарии'); return; }
+        var rows = (res.data || []).map(function (row) {
+          var p = row.social_profiles || {};
+          return {
+            id: row.id,
+            postId: row.post_id,
+            authorId: row.author_id,
+            text: row.text,
+            createdAt: row.created_at,
+            author: { nick: p.nick || '', name: p.name || '', avatar_url: p.avatar_url || '' }
+          };
+        });
+        state.comments[postId] = rows;
+        eachPost(postId, function (p) { p.commentsCount = rows.length; });
+        render();
+      }).catch(function () {});
+  }
+
+  function sendComment(postId) {
+    var input = $('commentInput-' + postId);
+    var text = input ? input.value.trim() : '';
+    if (!text) return;
+    sb.from('social_comments')
+      .insert({ post_id: postId, author_id: me.id, text: text.slice(0, 1000) })
+      .select('id, post_id, author_id, text, created_at')
+      .single()
+      .then(function (res) {
+        if (res.error) { toast('Не удалось отправить комментарий'); return; }
+        var row = res.data;
+        state.comments[postId] = (state.comments[postId] || []).concat([{
+          id: row.id,
+          postId: postId,
+          authorId: row.author_id,
+          text: row.text,
+          createdAt: row.created_at,
+          author: { nick: me.nick, name: me.name, avatar_url: me.avatar_url || '' }
+        }]);
+        var count = state.comments[postId].length;
+        eachPost(postId, function (p) { p.commentsCount = count; });
+        render();
+      }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function deleteComment(commentId, postId) {
+    sb.from('social_comments').delete().eq('id', commentId).then(function (res) {
+      if (res.error) { toast('Не удалось убрать комментарий'); return; }
+      state.comments[postId] = (state.comments[postId] || []).filter(function (c) { return c.id !== commentId; });
+      var count = state.comments[postId].length;
+      eachPost(postId, function (p) { p.commentsCount = count; });
+      render();
+    }).catch(function () {});
+  }
+
+  function loadProfilePosts() {
+    if (!me) return;
+    state.profilePostsBusy = true;
+    if (state.view === 'profile') render();
+    sb.from('social_posts')
+      .select(POST_FIELDS)
+      .eq('author_id', me.id)
+      .order('created_at', { ascending: false })
+      .limit(30)
+      .then(function (res) {
+        state.profilePostsBusy = false;
+        state.profilePostsLoaded = true;
+        if (res.error) { if (state.view === 'profile') render(); return; }
+        state.profilePosts = (res.data || []).map(mapPost);
+        if (state.view === 'profile') render();
+      }).catch(function () {
+        state.profilePostsBusy = false;
+        state.profilePostsLoaded = true;
+        if (state.view === 'profile') render();
+      });
+  }
+
+  function loadUserPosts() {
+    var uid = state.userId;
+    if (!uid) return;
+    state.userPostsBusy = true;
+    if (state.view === 'user') render();
+    sb.from('social_posts')
+      .select(POST_FIELDS)
+      .eq('author_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(30)
+      .then(function (res) {
+        if (state.view !== 'user' || state.userId !== uid) return;
+        state.userPostsBusy = false;
+        state.userPostsLoaded = true;
+        if (res.error) { render(); return; }
+        state.userPosts = (res.data || []).map(mapPost);
+        render();
+      }).catch(function () {
+        if (state.view !== 'user' || state.userId !== uid) return;
+        state.userPostsBusy = false;
+        state.userPostsLoaded = true;
+        render();
+      });
+  }
+
+  function loadPeople() {
+    var seq = ++state.peopleSeq;
+    state.peopleBusy = true;
+    if (state.view === 'people') {
+      var current = $('peopleList');
+      if (current) current.innerHTML = peopleRowsHtml();
+    }
+    var q = state.peopleQuery.trim().replace(/[,()*%\\]/g, ' ').trim();
+    var req = sb.from('social_profiles').select('id, nick, name, gender, city, avatar_url');
+    if (q) req = req.or('nick.ilike.%' + q + '%,name.ilike.%' + q + '%');
+    req = req.order('created_at', { ascending: false }).limit(30);
+    req.then(function (res) {
+      if (seq !== state.peopleSeq) return;
+      state.peopleBusy = false;
+      state.peopleLoaded = true;
+      state.people = res.error ? [] : (res.data || []);
+      if (state.view === 'people') {
+        var list = $('peopleList');
+        if (list) list.innerHTML = peopleRowsHtml();
+        else render();
+      }
+    }).catch(function () {
+      if (seq !== state.peopleSeq) return;
+      state.peopleBusy = false;
+      state.peopleLoaded = true;
+      state.people = [];
+      if (state.view === 'people') render();
+    });
+  }
+
+  function loadChats() {
+    if (!me) return;
+    state.chatsBusy = true;
+    if (state.view === 'chats') render();
+    sb.from('social_conversations')
+      .select('id, user_a, user_b, last_message_at')
+      .or('user_a.eq.' + me.id + ',user_b.eq.' + me.id)
+      .order('last_message_at', { ascending: false })
+      .limit(50)
+      .then(function (res) {
+        if (res.error) {
+          state.chatsBusy = false;
+          state.chatsLoaded = true;
+          toast('Не удалось загрузить сообщения');
+          if (state.view === 'chats') render();
+          return;
+        }
+        var convs = res.data || [];
+        var ids = [];
+        var otherIds = [];
+        for (var i = 0; i < convs.length; i++) {
+          ids.push(convs[i].id);
+          otherIds.push(convs[i].user_a === me.id ? convs[i].user_b : convs[i].user_a);
+        }
+        var p1 = otherIds.length
+          ? sb.from('social_profiles').select('id, nick, name, gender, avatar_url, dm_policy').in('id', otherIds)
+          : Promise.resolve({ data: [] });
+        var p2 = ids.length
+          ? sb.from('social_messages').select('id, conversation_id, sender_id, text, created_at, read_at').in('conversation_id', ids).order('created_at', { ascending: false }).limit(400)
+          : Promise.resolve({ data: [] });
+        return Promise.all([p1, p2]).then(function (out) {
+          state.chatsBusy = false;
+          state.chatsLoaded = true;
+          var profs = {};
+          var last = {};
+          var unread = {};
+          (out[0].data || []).forEach(function (p) { profs[p.id] = p; });
+          (out[1].data || []).forEach(function (m) {
+            if (!last[m.conversation_id]) last[m.conversation_id] = m;
+            if (m.sender_id !== me.id && !m.read_at) unread[m.conversation_id] = (unread[m.conversation_id] || 0) + 1;
+          });
+          state.chats = convs.map(function (c) {
+            var oid = c.user_a === me.id ? c.user_b : c.user_a;
+            return {
+              id: c.id,
+              otherId: oid,
+              other: profs[oid] || { id: oid, nick: '', name: 'Пользователь', gender: 'm' },
+              last: last[c.id] || null,
+              unread: unread[c.id] || 0,
+              last_message_at: c.last_message_at
+            };
+          });
+          if (state.view === 'chats') render();
+        });
+      }).catch(function () {
+        state.chatsBusy = false;
+        state.chatsLoaded = true;
+        toast('Нет связи с сервером');
+        if (state.view === 'chats') render();
+      });
+  }
+
+  function loadMessages(first) {
+    if (!state.activeChatId) return;
+    var convId = state.activeChatId;
+    var near = isNearBottom();
+    sb.from('social_messages')
+      .select('id, conversation_id, sender_id, text, created_at, read_at')
+      .eq('conversation_id', convId)
+      .order('created_at', { ascending: true })
+      .limit(200)
+      .then(function (res) {
+        if (state.view !== 'chat' || state.activeChatId !== convId) return;
+        if (res.error) return;
+        var msgs = res.data || [];
+        var changed = msgs.length !== state.messages.length ||
+          (msgs.length && state.messages.length && msgs[msgs.length - 1].id !== state.messages[state.messages.length - 1].id);
+        if (changed) {
+          state.messages = msgs;
+          renderChatMessages();
+          if (first || near) scrollChatToBottom();
+        }
+        markRead(convId, msgs);
+      }).catch(function () {});
+  }
+
+  function markRead(convId, msgs) {
+    var hasUnread = false;
+    for (var i = 0; i < msgs.length; i++) {
+      if (msgs[i].sender_id !== me.id && !msgs[i].read_at) { hasUnread = true; break; }
+    }
+    if (!hasUnread) return;
+    var now = new Date().toISOString();
+    sb.from('social_messages')
+      .update({ read_at: now })
+      .eq('conversation_id', convId)
+      .neq('sender_id', me.id)
+      .is('read_at', null)
+      .then(function (res) {
+        if (res.error) return;
+        for (var j = 0; j < state.messages.length; j++) {
+          if (state.messages[j].sender_id !== me.id && !state.messages[j].read_at) state.messages[j].read_at = now;
+        }
+      }).catch(function () {});
+  }
+
+  function startChatPolling() {
+    stopChatPolling();
+    state.chatTimer = setInterval(function () {
+      if (state.view !== 'chat' || !state.activeChatId) {
+        stopChatPolling();
+        return;
+      }
+      loadMessages(false);
+    }, 4000);
+  }
+
+  function stopChatPolling() {
+    if (state.chatTimer) {
+      clearInterval(state.chatTimer);
+      state.chatTimer = null;
+    }
+  }
+
+  // MARK: - Actions
+
+  function compressImage(file, maxSize, quality) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width;
+          var h = img.naturalHeight || img.height;
+          var scale = Math.min(1, maxSize / Math.max(w, h));
+          var cw = Math.max(1, Math.round(w * scale));
+          var ch = Math.max(1, Math.round(h * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = cw;
+          canvas.height = ch;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, cw, ch);
+          URL.revokeObjectURL(url);
+          canvas.toBlob(function (blob) {
+            if (blob) resolve(blob);
+            else reject(new Error('blob'));
+          }, 'image/jpeg', quality || 0.85);
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('image'));
+      };
+      img.src = url;
+    });
+  }
+
+  function uploadImage(blob, folder) {
+    var name = me.id + '/' + folder + '-' + newId().replace(/-/g, '') + '.jpg';
+    return sb.storage.from('social').upload(name, blob, {
+      contentType: 'image/jpeg',
+      cacheControl: '31536000',
+      upsert: false
+    }).then(function (res) {
+      if (res.error) throw res.error;
+      var pub = sb.storage.from('social').getPublicUrl(name);
+      return pub.data.publicUrl;
+    });
+  }
+
+  function onFilePicked(file) {
+    var target = state.pickTarget;
+    state.pickTarget = null;
+    if (target === 'avatar') {
+      compressImage(file, 480, 0.85).then(function (blob) {
+        return uploadImage(blob, 'avatars');
+      }).then(function (url) {
+        return sb.from('social_profiles').update({ avatar_url: url }).eq('id', me.id).select().single();
+      }).then(function (res) {
+        if (res && res.data) {
+          me = res.data;
+          toast('Фото профиля обновлено');
+          render();
+        } else {
+          toast('Не удалось обновить фото');
+        }
+      }).catch(function () {
+        toast('Не удалось загрузить фото');
+      });
+    } else if (target === 'compose') {
+      compressImage(file, 1600, 0.85).then(function (blob) {
+        if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
+        state.composeImage = { blob: blob, url: URL.createObjectURL(blob) };
+        render();
+      }).catch(function () {
+        toast('Не удалось прочитать фото');
+      });
+    }
+  }
+
+  function publishPost() {
+    if (state.composeBusy) return;
+    var text = String(state.composeText || '').trim();
+    if (!text && !state.composeImage) {
+      toast('Напишите что-нибудь или добавьте фото');
+      return;
+    }
+    state.composeBusy = true;
+    render();
+    var chain = Promise.resolve('');
+    if (state.composeImage) {
+      chain = chain.then(function () { return uploadImage(state.composeImage.blob, 'posts'); });
+    }
+    chain.then(function (imageUrl) {
+      return sb.from('social_posts').insert({ author_id: me.id, text: text, image_url: imageUrl || null }).select('id').single();
+    }).then(function (res) {
+      state.composeBusy = false;
+      if (res.error) {
+        toast('Не удалось опубликовать');
+        render();
+        return;
+      }
+      if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
+      state.composeText = '';
+      state.composeImage = null;
+      toast('Опубликовано');
+      state.profilePostsLoaded = false;
+      loadFeed(true);
+    }).catch(function () {
+      state.composeBusy = false;
+      toast('Не удалось опубликовать');
+      render();
+    });
+  }
+
+  function deletePost(postId) {
+    closeSheet();
+    sb.from('social_posts').delete().eq('id', postId).then(function (res) {
+      if (res.error) { toast('Не удалось удалить запись'); return; }
+      removePost(postId);
+      toast('Запись удалена');
+      render();
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function updateMe(patch, okMessage) {
+    if (state.meBusy) return;
+    state.meBusy = true;
+    sb.from('social_profiles').update(patch).eq('id', me.id).select().single().then(function (res) {
+      state.meBusy = false;
+      if (res.error) {
+        toast('Не удалось сохранить');
+        render();
+        return;
+      }
+      me = res.data;
+      if (okMessage) toast(okMessage);
+      render();
+    }).catch(function () {
+      state.meBusy = false;
+      toast('Нет связи с сервером');
+      render();
+    });
+  }
+
+  function saveProfile() {
+    var name = val('profileName').trim();
+    var city = val('profileCity').trim();
+    var bio = val('profileBio').trim();
+    if (!name) { toast('Введите имя'); return; }
+    if (state.meBusy) return;
+    state.meBusy = true;
+    sb.from('social_profiles')
+      .update({ name: name.slice(0, 60), city: city.slice(0, 60), bio: bio.slice(0, 400) })
+      .eq('id', me.id)
+      .select()
+      .single()
+      .then(function (res) {
+        state.meBusy = false;
+        if (res.error) { toast('Не удалось сохранить'); return; }
+        me = res.data;
+        state.profileEdit = false;
+        toast('Сохранено');
+        render();
+      }).catch(function () {
+        state.meBusy = false;
+        toast('Нет связи с сервером');
+      });
+  }
+
+  function toggleFollow(userId) {
+    if (!userId || userId === me.id) return;
+    var following = !!state.follows[userId];
+    if (following) {
+      delete state.follows[userId];
+      render();
+      sb.from('social_follows').delete().eq('follower_id', me.id).eq('following_id', userId).then(function (res) {
+        if (res.error) {
+          state.follows[userId] = true;
+          render();
+          toast('Не удалось отписаться');
+        }
+      }).catch(function () {});
+    } else {
+      state.follows[userId] = true;
+      render();
+      sb.from('social_follows').insert({ follower_id: me.id, following_id: userId }).then(function (res) {
+        if (res.error) {
+          delete state.follows[userId];
+          render();
+          toast('Не удалось подписаться');
+          return;
+        }
+        toast('Вы подписались');
+        if (state.view === 'user' && state.userId === userId) {
+          state.userPostsLoaded = false;
+          state.userPosts = [];
+          render();
+        }
+        if (state.view === 'people') {
+          var list = $('peopleList');
+          if (list) list.innerHTML = peopleRowsHtml();
+        }
+      }).catch(function () {});
+    }
+  }
+
+  function openUser(userId) {
+    if (!userId || !me) return;
+    closeSheet();
+    if (userId === me.id) {
+      state.view = 'profile';
+      state.profilePostsLoaded = false;
+      render();
+      return;
+    }
+    if (state.view !== 'user') state.prevView = state.view;
+    state.view = 'user';
+    state.userId = userId;
+    state.user = null;
+    state.userPosts = [];
+    state.userPostsLoaded = false;
+    state.userPostsBusy = false;
+    render();
+    sb.from('social_profiles')
+      .select('id, nick, name, gender, city, bio, avatar_url, visibility, dm_policy, created_at')
+      .eq('id', userId)
+      .maybeSingle()
+      .then(function (res) {
+        if (state.userId !== userId) return;
+        if (res.error) { toast('Не удалось открыть профиль'); return; }
+        state.user = res.data || null;
+        if (!state.user) toast('Профиль недоступен');
+        render();
+      }).catch(function () {
+        if (state.userId === userId) toast('Нет связи с сервером');
+      });
+  }
+
+  function findProfile(id) {
+    if (!id) return null;
+    if (me && me.id === id) return me;
+    if (state.user && state.user.id === id) return state.user;
+    if (state.chatOther && state.chatOther.id === id) return state.chatOther;
+    for (var i = 0; i < state.people.length; i++) if (state.people[i].id === id) return state.people[i];
+    var lists = [state.feed, state.profilePosts, state.userPosts];
+    for (var l = 0; l < lists.length; l++) {
+      for (var j = 0; j < lists[l].length; j++) {
+        if (lists[l][j].authorId === id) return lists[l][j].author;
+      }
+    }
+    return null;
+  }
+
+  function userMenu(userId) {
+    var u = findProfile(userId);
+    var blocked = !!state.blocked[userId];
+    var name = u ? (u.name || u.nick) : 'пользователя';
+    var html =
+      '<button type="button" class="settings-row" data-act="report-profile" data-id="' + esc(userId) + '"><span>Пожаловаться на ' + esc(name) + '</span><span class="value">›</span></button>' +
+      '<button type="button" class="settings-row" data-act="' + (blocked ? 'unblock-user' : 'block-user') + '" data-id="' + esc(userId) + '"><span>' + (blocked ? 'Разблокировать' : 'Заблокировать') + '</span><span class="value">›</span></button>';
+    openSheet('Пользователь', html);
+  }
+
+  function blockUser(userId) {
+    closeSheet();
+    sb.from('social_blocks').insert({ blocker_id: me.id, blocked_id: userId }).then(function (res) {
+      if (res.error && !/duplicate/i.test(res.error.message || '')) { toast('Не удалось заблокировать'); return; }
+      state.blocked[userId] = true;
+      toast('Пользователь заблокирован');
+      if (state.view === 'user') {
+        state.userPosts = [];
+        state.userPostsLoaded = false;
+        render();
+      } else if (state.view === 'chat') {
+        render();
+      } else {
+        render();
+      }
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function unblockUser(userId) {
+    closeSheet();
+    sb.from('social_blocks').delete().eq('blocker_id', me.id).eq('blocked_id', userId).then(function (res) {
+      if (res.error) { toast('Не удалось разблокировать'); return; }
+      delete state.blocked[userId];
+      toast('Пользователь разблокирован');
+      if (state.view === 'user' && state.userId === userId) {
+        state.userPostsLoaded = false;
+        state.userPosts = [];
+      }
+      render();
+      if (state.view === 'profile') loadBlocks().then(function () { if (state.view === 'profile') render(); });
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function openBlockedSheet() {
+    var ids = Object.keys(state.blocked);
+    if (!ids.length) {
+      openSheet('Заблокированные', '<p class="hint">Вы никого не заблокировали.</p>');
+      return;
+    }
+    openSheet('Заблокированные', '<div class="social-center"><div class="progress-spinner"></div></div>');
+    sb.from('social_profiles').select('id, nick, name, gender, avatar_url').in('id', ids).then(function (res) {
+      var rows = '';
+      var list = res.data || [];
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        rows += '<div class="person-card card">' +
+          avatarHtml(p, 'md') +
+          '<span class="person-text">' +
+            '<span class="person-name">' + esc(p.name || p.nick) + '</span>' +
+            '<span class="person-sub">@' + esc(p.nick) + '</span>' +
+          '</span>' +
+          '<button type="button" class="btn small" data-act="unblock-sheet" data-id="' + esc(p.id) + '">Разблокировать</button>' +
+        '</div>';
+      }
+      if (!rows) rows = '<p class="hint">Вы никого не заблокировали.</p>';
+      openSheet('Заблокированные', rows);
+    }).catch(function () {
+      openSheet('Заблокированные', '<p class="hint">Не удалось загрузить список.</p>');
+    });
+  }
+
+  function unblockFromSheet(userId) {
+    sb.from('social_blocks').delete().eq('blocker_id', me.id).eq('blocked_id', userId).then(function (res) {
+      if (res.error) { toast('Не удалось разблокировать'); return; }
+      delete state.blocked[userId];
+      toast('Пользователь разблокирован');
+      render();
+      openBlockedSheet();
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function openSheet(title, html) {
+    var sheet = $('socialSheet');
+    var t = $('socialSheetTitle');
+    var b = $('socialSheetBody');
+    if (!sheet || !t || !b) return;
+    t.textContent = title || '';
+    b.innerHTML = html || '';
+    sheet.hidden = false;
+  }
+
+  function closeSheet() {
+    var sheet = $('socialSheet');
+    if (sheet) sheet.hidden = true;
+  }
+
+  function postMenu(postId) {
+    var post = getPost(postId);
+    if (!post) return;
+    var mine = post.authorId === me.id;
+    var html = '';
+    if (mine) {
+      html += '<button type="button" class="settings-row" data-act="delete-post" data-id="' + esc(postId) + '"><span>Удалить запись</span><span class="value">›</span></button>';
+    }
+    html += '<button type="button" class="settings-row" data-act="report-post" data-id="' + esc(postId) + '"><span>Пожаловаться</span><span class="value">›</span></button>' +
+      '<button type="button" class="settings-row" data-act="open-user" data-id="' + esc(post.authorId) + '"><span>Открыть профиль</span><span class="value">›</span></button>';
+    openSheet('Запись', html);
+  }
+
+  function reportSheet(kind, id, title) {
+    var reasons = ['Спам или реклама', 'Оскорбления', 'Непристойный контент', 'Другое'];
+    var html = '<p class="hint" style="padding:0 0 6px">Жалоба уйдёт владельцу сообщества.</p>';
+    for (var i = 0; i < reasons.length; i++) {
+      html += '<button type="button" class="settings-row" data-act="report-send" data-kind="' + esc(kind) + '" data-id="' + esc(id) + '" data-reason="' + esc(reasons[i]) + '"><span>' + esc(reasons[i]) + '</span><span class="value">›</span></button>';
+    }
+    openSheet(title || 'Пожаловаться', html);
+  }
+
+  function sendReport(kind, id, reason) {
+    closeSheet();
+    sb.from('social_reports').insert({
+      reporter_id: me.id,
+      target_kind: kind,
+      target_id: id,
+      reason: reason || ''
+    }).then(function (res) {
+      if (res.error) { toast('Не удалось отправить жалобу'); return; }
+      toast('Жалоба отправлена. Спасибо!');
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function openRules() {
+    openSheet('Правила сообщества',
+      '<div class="post-text">' +
+        '1. Уважайте друг друга — без оскорблений, унижений и вражды.\n' +
+        '2. Без музыки, песен и рекламы.\n' +
+        '3. Не публикуйте чужие фото без разрешения.\n' +
+        '4. Если не хотите, чтобы вас видели все, выберите видимость записей в профиле.\n' +
+        '5. О нарушителях можно сообщить кнопкой «Пожаловаться»; пользователя можно заблокировать.' +
+      '</div>');
+  }
+
+  function conversationPair(a, b) {
+    return a < b ? { user_a: a, user_b: b } : { user_a: b, user_b: a };
+  }
+
+  function openChatWithUser(otherId) {
+    if (!me || !otherId || otherId === me.id) return;
+    closeSheet();
+    if (state.chatBusy) return;
+    state.chatBusy = true;
+    var pair = conversationPair(me.id, otherId);
+    sb.from('social_conversations')
+      .select('id')
+      .eq('user_a', pair.user_a)
+      .eq('user_b', pair.user_b)
+      .maybeSingle()
+      .then(function (res) {
+        if (res.data) return res.data;
+        return sb.from('social_conversations').insert(pair).select('id').single().then(function (ins) {
+          if (ins.error) throw ins.error;
+          return ins.data;
+        });
+      }).then(function (conv) {
+        return sb.from('social_profiles')
+          .select('id, nick, name, gender, avatar_url, dm_policy')
+          .eq('id', otherId)
+          .maybeSingle()
+          .then(function (p) { return { conv: conv, other: p.data || findProfile(otherId) }; });
+      }).then(function (out) {
+        state.chatBusy = false;
+        if (!out.other) { toast('Профиль не найден'); return; }
+        state.activeChatId = out.conv.id;
+        state.chatOther = out.other;
+        state.messages = [];
+        state.view = 'chat';
+        render();
+        loadMessages(true);
+        startChatPolling();
+      }).catch(function (err) {
+        state.chatBusy = false;
+        var msg = err && err.message ? err.message : '';
+        if (/row-level security/i.test(msg)) toast('Пользователь ограничил личные сообщения');
+        else toast('Не удалось открыть чат');
+      });
+  }
+
+  function openChat(convId) {
+    var c = null;
+    for (var i = 0; i < state.chats.length; i++) {
+      if (state.chats[i].id === convId) c = state.chats[i];
+    }
+    if (!c) return;
+    state.activeChatId = c.id;
+    state.chatOther = c.other;
+    state.messages = [];
+    state.view = 'chat';
+    render();
+    loadMessages(true);
+    startChatPolling();
+  }
+
+  function sendMessage() {
+    var input = $('chatInput');
+    var text = input ? input.value.trim() : '';
+    if (!text || !state.activeChatId || state.chatSending) return;
+    state.chatSending = true;
+    var convId = state.activeChatId;
+    sb.from('social_messages')
+      .insert({ conversation_id: convId, sender_id: me.id, text: text.slice(0, 4000) })
+      .select('id, conversation_id, sender_id, text, created_at, read_at')
+      .single()
+      .then(function (res) {
+        state.chatSending = false;
+        if (res.error) {
+          var msg = res.error.message || '';
+          toast(/row-level security/i.test(msg) ? 'Пользователь ограничил личные сообщения' : 'Не удалось отправить');
+          return;
+        }
+        if (state.activeChatId !== convId) return;
+        if (input) input.value = '';
+        state.messages.push(res.data);
+        renderChatMessages();
+        scrollChatToBottom();
+        loadMessages(false);
+      }).catch(function () {
+        state.chatSending = false;
+        toast('Нет связи с сервером');
+      });
+  }
+
+  function switchTab(tab) {
+    if (!session || !me) return;
+    stopChatPolling();
+    closeSheet();
+    state.view = tab;
+    if (tab === 'feed') {
+      render();
+      if (!state.feedBusy) loadFeed(true);
+    } else if (tab === 'people') {
+      state.peopleLoaded = false;
+      render();
+    } else if (tab === 'chats') {
+      state.chatsLoaded = false;
+      render();
+    } else if (tab === 'profile') {
+      state.profilePostsLoaded = false;
+      state.profileEdit = false;
+      render();
+    } else {
+      render();
+    }
+  }
+
+  // MARK: - Events
+
+  function onClick(ev) {
+    var el = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var id = el.getAttribute('data-id') || '';
+    var postId = el.getAttribute('data-post') || '';
+    if (act === 'setup-save') { saveSetup(); return; }
+    if (act === 'copy-schema') { copySchema(); return; }
+    if (act === 'auth-mode') { state.authMode = el.getAttribute('data-mode') === 'signup' ? 'signup' : 'signin'; render(); return; }
+    if (act === 'pick-gender') {
+      state.signupGender = el.getAttribute('data-gender') === 'f' ? 'f' : 'm';
+      var gbtns = document.querySelectorAll('[data-act="pick-gender"]');
+      for (var g = 0; g < gbtns.length; g++) {
+        gbtns[g].classList.toggle('active', gbtns[g].getAttribute('data-gender') === state.signupGender);
+      }
+      return;
+    }
+    if (act === 'submit-auth') { submitAuth(); return; }
+    if (act === 'forgot') { forgotPassword(); return; }
+    if (act === 'save-password') { savePassword(); return; }
+    if (act === 'pick-compose-image') { state.pickTarget = 'compose'; triggerFilePicker(); return; }
+    if (act === 'remove-compose-image') {
+      if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
+      state.composeImage = null;
+      render();
+      return;
+    }
+    if (act === 'publish') { publishPost(); return; }
+    if (act === 'load-more') { loadFeed(false); return; }
+    if (act === 'like') { toggleLike(id); return; }
+    if (act === 'comments') { toggleComments(id); return; }
+    if (act === 'send-comment') { sendComment(id); return; }
+    if (act === 'delete-comment') { deleteComment(id, postId); return; }
+    if (act === 'post-menu') { postMenu(id); return; }
+    if (act === 'delete-post') { deletePost(id); return; }
+    if (act === 'report-post') { reportSheet('post', id, 'Жалоба на запись'); return; }
+    if (act === 'report-profile') { reportSheet('profile', id, 'Жалоба на профиль'); return; }
+    if (act === 'report-send') { sendReport(el.getAttribute('data-kind'), id, el.getAttribute('data-reason')); return; }
+    if (act === 'open-user') { openUser(id); return; }
+    if (act === 'follow') { toggleFollow(id); return; }
+    if (act === 'open-chat-user') { openChatWithUser(id); return; }
+    if (act === 'user-menu') { userMenu(id); return; }
+    if (act === 'block-user') { blockUser(id); return; }
+    if (act === 'unblock-user') { unblockUser(id); return; }
+    if (act === 'unblock-sheet') { unblockFromSheet(id); return; }
+    if (act === 'blocked-list') { openBlockedSheet(); return; }
+    if (act === 'rules') { openRules(); return; }
+    if (act === 'open-chat') { openChat(id); return; }
+    if (act === 'back-chats') {
+      stopChatPolling();
+      state.view = 'chats';
+      state.chatsLoaded = false;
+      render();
+      return;
+    }
+    if (act === 'back-user') {
+      state.view = state.prevView || 'feed';
+      render();
+      return;
+    }
+    if (act === 'send-message') { sendMessage(); return; }
+    if (act === 'visibility') {
+      var v = el.getAttribute('data-v');
+      if (v && v !== me.visibility) updateMe({ visibility: v }, 'Видимость сохранена');
+      return;
+    }
+    if (act === 'dm') {
+      var d = el.getAttribute('data-v');
+      if (d && d !== me.dm_policy) updateMe({ dm_policy: d }, 'Настройка сохранена');
+      return;
+    }
+    if (act === 'edit-profile') { state.profileEdit = true; render(); return; }
+    if (act === 'cancel-edit-profile') { state.profileEdit = false; render(); return; }
+    if (act === 'save-profile') { saveProfile(); return; }
+    if (act === 'pick-avatar') { state.pickTarget = 'avatar'; triggerFilePicker(); return; }
+    if (act === 'logout') { logout(); return; }
+  }
+
+  function triggerFilePicker() {
+    var input = $('socialFileInput');
+    if (input) input.click();
+  }
+
+  function onInput(ev) {
+    var t = ev.target;
+    if (!t || !t.id) return;
+    if (t.id === 'authEmail') { state.authForm.email = t.value; return; }
+    if (t.id === 'authPassword') { state.authForm.password = t.value; return; }
+    if (t.id === 'authNick') { state.authForm.nick = t.value; return; }
+    if (t.id === 'authName') { state.authForm.name = t.value; return; }
+    if (t.id === 'composeText') { state.composeText = t.value; return; }
+    if (t.id === 'peopleSearch') {
+      state.peopleQuery = t.value;
+      clearTimeout(onInput.peopleTimer);
+      onInput.peopleTimer = setTimeout(function () {
+        state.peopleLoaded = true;
+        state.peopleBusy = true;
+        loadPeople();
+      }, 350);
+      return;
+    }
+  }
+
+  function onKeydown(ev) {
+    if (ev.key !== 'Enter') return;
+    var t = ev.target;
+    if (!t || !t.id) return;
+    if (t.id === 'chatInput') {
+      ev.preventDefault();
+      sendMessage();
+      return;
+    }
+    if (t.id.indexOf('commentInput-') === 0) {
+      ev.preventDefault();
+      var pid = t.getAttribute('data-post');
+      if (pid) sendComment(pid);
+    }
+  }
+
+  function bindGlobal() {
+    document.addEventListener('click', onClick);
+    document.addEventListener('input', onInput);
+    document.addEventListener('keydown', onKeydown);
+
+    var sheetClose = $('socialSheetClose');
+    if (sheetClose) sheetClose.addEventListener('click', closeSheet);
+    var sheet = $('socialSheet');
+    if (sheet) {
+      sheet.addEventListener('click', function (ev) {
+        if (ev.target === sheet) closeSheet();
+      });
+    }
+    var tabbar = $('socialTabbar');
+    if (tabbar) {
+      tabbar.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-soc-tab]') : null;
+        if (!btn) return;
+        switchTab(btn.getAttribute('data-soc-tab'));
+      });
+    }
+    var fileInput = $('socialFileInput');
+    if (fileInput) {
+      fileInput.addEventListener('change', function () {
+        var file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (file) onFilePicked(file);
+      });
+    }
+    if ('serviceWorker' in navigator) {
+      try { navigator.serviceWorker.register('./sw.js'); } catch (err) {}
+    }
+  }
+
+  // MARK: - Init
+
+  function init() {
+    bindGlobal();
+    config = readConfig();
+    if (!config || typeof supabase === 'undefined' || !supabase.createClient) {
+      state.ready = true;
+      state.view = 'setup';
+      render();
+      return;
+    }
+    sb = supabase.createClient(config.url, config.key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+    sb.auth.onAuthStateChange(function (event, sess) {
+      // Работу с базой запускаем вне обработчика, чтобы не блокировать сессию Supabase.
+      setTimeout(function () {
+        if (event === 'PASSWORD_RECOVERY') {
+          state.recoveryMode = true;
+          state.ready = true;
+          state.view = 'recover';
+          if (sess) session = sess;
+          render();
+          return;
+        }
+        if (sess && (!session || !me)) {
+          if (!session || session.user.id !== sess.user.id) startSession(sess);
+        } else if (!sess && session) {
+          endSession();
+        }
+      }, 0);
+    });
+    sb.auth.getSession().then(function (res) {
+      var sess = res && res.data ? res.data.session : null;
+      if (sess) {
+        startSession(sess);
+      } else {
+        state.ready = true;
+        state.view = 'auth';
+        render();
+      }
+    }).catch(function () {
+      state.ready = true;
+      state.view = 'auth';
+      render();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

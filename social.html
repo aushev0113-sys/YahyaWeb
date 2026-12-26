@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05150f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Яхья · Сообщество">
+  <meta name="description" content="Сообщество Яхьи: лента, фотографии и личные сообщения">
+  <title>Яхья — Сообщество</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="apple-touch-icon" href="assets/icon-1024.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="social.css">
+</head>
+<body class="social-page">
+  <div id="socialApp">
+    <header class="topbar">
+      <a class="brand social-brand" href="index.html" aria-label="Яхья — на главную">
+        <img class="brand-logo" src="assets/logo.png" alt="Яхья">
+        <div class="brand-text">
+          <span class="brand-name">Яхья</span>
+          <span class="social-brand-sub">Сообщество</span>
+        </div>
+      </a>
+      <div class="topbar-actions">
+        <a class="icon-btn" href="index.html" aria-label="На главную">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </a>
+      </div>
+    </header>
+
+    <main id="socialView" class="view social-view" aria-live="polite"></main>
+
+    <nav class="tabbar" id="socialTabbar" hidden>
+      <button type="button" data-soc-tab="feed" class="tab active">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>Лента</span>
+      </button>
+      <button type="button" data-soc-tab="people" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.4 19.2c.6-3 2.8-4.7 5.6-4.7s5 1.7 5.6 4.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="17" cy="9" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16.4 14.7c2.2.2 3.8 1.7 4.3 4.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Люди</span>
+      </button>
+      <button type="button" data-soc-tab="chats" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H11l-4.4 3.4a.6.6 0 0 1-1-.5V16H6.5A2.5 2.5 0 0 1 4 13.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>Сообщения</span>
+      </button>
+      <button type="button" data-soc-tab="profile" class="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.6 20c.8-3.6 3.5-5.6 7.4-5.6s6.6 2 7.4 5.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Профиль</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="socialSheet" class="sheet-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true">
+      <div class="sheet-head">
+        <h2 id="socialSheetTitle"></h2>
+        <button type="button" class="icon-btn" id="socialSheetClose" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body" id="socialSheetBody"></div>
+    </div>
+  </div>
+
+  <input type="file" id="socialFileInput" accept="image/*" hidden>
+  <div id="socialToast" class="toast" hidden></div>
+
+  <script src="vendor/supabase.js"></script>
+  <script src="data/social-config.js"></script>
+  <script src="social.js"></script>
+</body>
+</html>

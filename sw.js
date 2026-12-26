@@ -1,10 +1,15 @@
-var CACHE_NAME = 'yahya-web-v36';
+var CACHE_NAME = 'yahya-web-v37';
 var PRECACHE = [
   './',
   './index.html',
+  './social.html',
   './styles.css',
+  './social.css',
   './app.js',
+  './social.js',
+  './data/social-config.js',
   './vendor/mp4-muxer.js',
+  './vendor/supabase.js',
   './manifest.webmanifest',
   './assets/logo.png',
   './assets/icon-1024.png',
@@ -46,15 +51,17 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
+    var isSocial = url.pathname.indexOf('social') !== -1;
+    var fallback = isSocial ? './social.html' : './index.html';
     event.respondWith(
       fetch(request, { cache: 'no-store' }).then(function (response) {
         var copy = response.clone();
         caches.open(CACHE_NAME).then(function (cache) {
-          cache.put('./index.html', copy);
+          cache.put(fallback, copy);
         });
         return response;
       }).catch(function () {
-        return caches.match('./index.html').then(function (cached) {
+        return caches.match(fallback).then(function (cached) {
           return cached || caches.match('./');
         });
       })

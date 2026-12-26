@@ -3445,6 +3445,7 @@
       }
     }
     var aboutFeatures = [
+      'Сообщество: лента, фотографии и личные сообщения',
       'Время намаза и обратный отсчёт до следующего намаза',
       'Время намаза без интернета',
       'Уведомления о намазе, хадисах дня и пятнице',
@@ -3462,6 +3463,7 @@
       'Спонсоры и помощь Безликим'
     ];
     var aboutChanges = [
+      'Запущено сообщество: лента, личные сообщения и настройки видимости',
       'Расписание намаза отправляется карточкой',
       'Дуа можно отправить фото или видео с озвучкой чтеца',
       'Озвучка дуа реальными чтецами',
@@ -3502,6 +3504,11 @@
           '<button type="button" data-gender="male" class="' + (state.gender === 'male' ? 'active' : '') + '" style="flex:1; text-align:center">Мужской</button>' +
           '<button type="button" data-gender="female" class="' + (state.gender === 'female' ? 'active' : '') + '" style="flex:1; text-align:center">Женский</button>' +
         '</div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Сообщество</p>' +
+        '<p class="hint" style="padding:0 0 8px">Лента, фотографии, личные сообщения и настройки видимости.</p>' +
+        '<a class="btn gold" href="social.html" style="width:100%; text-decoration:none">Открыть сообщество</a>' +
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">Намаз</p>' +
