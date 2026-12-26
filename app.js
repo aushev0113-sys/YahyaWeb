@@ -1088,6 +1088,23 @@
           if (item.transcription) list.push({ text: item.transcription, font: 'italic 500 ' + Math.round(30 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(44 * scale), gap: Math.round(22 * scale) });
           if (item.translation) list.push({ text: item.translation, font: '500 ' + Math.round(38 * scale) + 'px ' + sans, color: '#f4f1ea', lineHeight: Math.round(56 * scale), gap: Math.round(22 * scale) });
           if (item.source) list.push({ text: item.source, font: '600 ' + Math.round(28 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(40 * scale), gap: Math.round(30 * scale) });
+        } else if (kind === 'schedule') {
+          var sp = cityParts(item.city, new Date(item.now));
+          list.push({ text: 'РАСПИСАНИЕ НАМАЗА', font: '700 ' + Math.round(30 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(42 * scale), gap: 0, rtl: false });
+          list.push({ text: item.city.name, font: '700 ' + Math.round(64 * scale) + 'px ' + sans, color: '#ffffff', lineHeight: Math.round(84 * scale), gap: Math.round(12 * scale), rtl: false });
+          list.push({ text: sp.d + ' ' + MONTHS_RU[sp.m - 1] + ' ' + sp.y, font: '500 ' + Math.round(32 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(46 * scale), gap: Math.round(34 * scale), rtl: false });
+          for (var si = 0; si < item.items.length; si++) {
+            var row = item.items[si];
+            var isNext = row.date > item.now && (si === 0 || item.items[si - 1].date <= item.now);
+            list.push({
+              text: row.name + '  —  ' + cityClock(item.city, row.date),
+              font: (isNext ? '700 ' : '600 ') + Math.round(52 * scale) + 'px ' + sans,
+              color: isNext ? '#e9c375' : '#f4f1ea',
+              lineHeight: Math.round(88 * scale),
+              gap: si === 0 ? Math.round(42 * scale) : Math.round(8 * scale),
+              rtl: false
+            });
+          }
         } else {
           var extra = state.extras[item.index];
           if (extra) {
@@ -1665,7 +1682,7 @@
           if (cityDayKey(clickCity, new Date(prayer.date)) === key) items.push(prayer);
         }
         if (!items.length) return;
-        shareText(scheduleShareText(clickCity, items, clickNow));
+        shareStory('schedule', { city: clickCity, items: items, now: clickNow });
       });
     }
     var shareBtn = document.getElementById('homeShare');
@@ -3024,6 +3041,7 @@
       'Спонсоры и помощь Безликим'
     ];
     var aboutChanges = [
+      'Расписание намаза отправляется карточкой',
       'Дуа можно отправить фото или видео с озвучкой чтеца',
       'Озвучка дуа реальными чтецами',
       'Выбор пола в настройках',
