@@ -1419,6 +1419,26 @@
       && !!window.Mp4Muxer.ArrayBufferTarget;
   }
 
+  function audioDescriptionBytes(description) {
+    if (!description) return null;
+    var bytes;
+    try {
+      bytes = description instanceof Uint8Array ? description : new Uint8Array(description);
+    } catch (e) {
+      return null;
+    }
+    if (bytes.length === 2) return bytes;
+    for (var i = 0; i < bytes.length - 5; i++) {
+      if (bytes[i] === 0x05 && bytes[i + 1] === 0x80 && bytes[i + 2] === 0x80 && bytes[i + 3] === 0x80) {
+        var len = bytes[i + 4];
+        if (len > 0 && i + 5 + len <= bytes.length) {
+          return bytes.slice(i + 5, i + 5 + len);
+        }
+      }
+    }
+    return null;
+  }
+
   function encodeStoryVideo(canvas, audioBuffer) {
     return new Promise(function (resolve, reject) {
       if (!supportsWebCodecsVideo()) {
@@ -1447,7 +1467,23 @@
       });
       var audioEncoder = new AudioEncoder({
         output: function (chunk, meta) {
-          try { muxer.addAudioChunk(chunk, meta); } catch (e) { failure = e; }
+          try {
+            var outMeta;
+            if (meta && meta.decoderConfig) {
+              outMeta = {};
+              for (var mk in meta) outMeta[mk] = meta[mk];
+              var asc = audioDescriptionBytes(meta.decoderConfig.description);
+              if (asc) {
+                var cfg = {};
+                for (var ck in meta.decoderConfig) cfg[ck] = meta.decoderConfig[ck];
+                cfg.description = asc;
+                outMeta.decoderConfig = cfg;
+              } else {
+                delete outMeta.decoderConfig;
+              }
+            }
+            muxer.addAudioChunk(chunk, outMeta);
+          } catch (e) { failure = e; }
         },
         error: function (e) { failure = e; }
       });
