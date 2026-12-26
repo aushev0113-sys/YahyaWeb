@@ -1593,3 +1593,376 @@ button.account-row {
   display: block;
   background: #000;
 }
+
+/* Истории */
+.stories-rail {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 12px 14px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.stories-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.story-item {
+  position: relative;
+  flex: none;
+  width: 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.story-mine {
+  cursor: default;
+}
+
+.story-ring-wrap {
+  position: relative;
+  width: 64px;
+  height: 64px;
+}
+
+.story-ring-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  display: block;
+  border-radius: 50%;
+  color: inherit;
+  cursor: pointer;
+}
+
+.story-ring {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 3px;
+  border-radius: 50%;
+  background: rgba(244, 241, 234, 0.16);
+  box-sizing: border-box;
+}
+
+.story-ring.unseen {
+  background: linear-gradient(135deg, #e9c375 0%, #37a376 100%);
+}
+
+.story-ring.empty {
+  background: rgba(244, 241, 234, 0.14);
+}
+
+.story-ring .avatar {
+  width: 54px;
+  height: 54px;
+  font-size: 21px;
+  box-shadow: 0 0 0 2px #071c15;
+}
+
+.story-plus {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #071c15;
+  background: var(--gold);
+  color: #1d1608;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.story-name {
+  max-width: 72px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.story-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: #020906;
+  display: flex;
+  justify-content: center;
+}
+
+body.story-open {
+  overflow: hidden;
+}
+
+.story-viewer-panel {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(90% 60% at 50% 35%, #0d2a20 0%, #04110c 70%, #020906 100%);
+  overflow: hidden;
+}
+
+.story-progress {
+  display: flex;
+  gap: 5px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 6px;
+  flex: none;
+}
+
+.story-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(244, 241, 234, 0.24);
+  overflow: hidden;
+}
+
+.story-bar-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 2px;
+  background: rgba(244, 241, 234, 0.95);
+}
+
+.story-bar.done .story-bar-fill {
+  width: 100%;
+}
+
+.story-bar.current .story-bar-fill {
+  animation: storyProgress 5s linear forwards;
+}
+
+@keyframes storyProgress {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+
+.story-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 10px;
+  flex: none;
+  position: relative;
+  z-index: 3;
+}
+
+.story-viewer-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.story-viewer-name {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.story-viewer-time {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.story-close {
+  color: var(--text);
+  flex: none;
+  font-size: 16px;
+}
+
+.story-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.story-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.story-text-only {
+  padding: 24px;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.story-text-card {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.4;
+  font-weight: 600;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.story-caption {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(2, 9, 6, 0.68);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.story-nav {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 70%;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.story-nav-prev {
+  left: 0;
+  width: 30%;
+}
+
+.story-nav-next {
+  right: 0;
+}
+
+.story-viewer-foot {
+  flex: none;
+  padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+  position: relative;
+  z-index: 4;
+}
+
+.story-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.story-reply-input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+  background: rgba(13, 37, 27, 0.9);
+}
+
+.story-reply-send {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.story-reply-send svg {
+  width: 18px;
+  height: 18px;
+}
+
+.story-views {
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 8px 0 2px;
+}
+
+/* Создание истории */
+.story-create {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.story-create-preview {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #000;
+}
+
+.story-create-preview img {
+  width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  display: block;
+}
+
+.story-create-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 150px;
+  border-radius: 16px;
+  border: 1px dashed rgba(233, 195, 117, 0.35);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--gold);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.story-create-photo-icon {
+  display: block;
+}
+
+.story-create-photo-icon svg {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
+.story-create-text {
+  min-height: 64px;
+}
