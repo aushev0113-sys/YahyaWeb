@@ -1,4 +1,4 @@
-name: Audio silence report
+name: Trim dua audio
 
 on:
   push:
@@ -6,21 +6,31 @@ on:
       - .github/workflows/audio.yml
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  report:
+  trim:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Report silences
+      - name: Cut audio to the dua text
         run: |
-          for f in assets/duas/tasbih.mp3 assets/duas/forgiveness_health.mp3; do
+          cd assets/duas
+          cp hawla.mp3 /tmp/dhikr265.mp3
+          ffmpeg -y -i tasbih.mp3 -ss 13.62 -to 18.80 -c:a libmp3lame -q:a 4 /tmp/tasbih.mp3 && mv /tmp/tasbih.mp3 tasbih.mp3
+          ffmpeg -y -i forgiveness_health.mp3 -ss 11.25 -to 18.05 -c:a libmp3lame -q:a 4 /tmp/fh.mp3 && mv /tmp/fh.mp3 forgiveness_health.mp3
+          ffmpeg -y -i /tmp/dhikr265.mp3 -ss 12.45 -to 16.05 -c:a libmp3lame -q:a 4 /tmp/hawla.mp3 && mv /tmp/hawla.mp3 hawla.mp3
+          ffmpeg -y -i /tmp/dhikr265.mp3 -ss 3.55 -to 12.05 -c:a libmp3lame -q:a 4 /tmp/tasbih_four.mp3 && mv /tmp/tasbih_four.mp3 tasbih_four.mp3
+          for f in tasbih.mp3 forgiveness_health.mp3 hawla.mp3 tasbih_four.mp3; do
             echo "=== $f"
-            md5sum "$f"
             ffprobe -v error -show_entries format=duration -of default=nw=1 "$f"
-            ffmpeg -hide_banner -nostats -i "$f" -af silencedetect=noise=-26dB:d=0.1 -f null - 2>&1 | grep -E "silence_(start|end)" || true
           done
-          exit 1
+      - name: Commit trimmed audio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/duas
+          git commit -m "Trim dua audio to match card text" || echo "no changes"
+          git push
