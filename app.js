@@ -4008,6 +4008,28 @@
     }
     var cityButton = document.getElementById('cityButton');
     if (cityButton) cityButton.addEventListener('click', openCitySheet);
+    var brandName = document.querySelector('.brand-name');
+    var brandLogo = document.querySelector('.brand-logo');
+    var brandHome = function (event) {
+      if (event) event.preventDefault();
+      window.location.reload();
+    };
+    if (brandName) {
+      brandName.setAttribute('role', 'button');
+      brandName.setAttribute('tabindex', '0');
+      brandName.addEventListener('click', brandHome);
+      brandName.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') brandHome(event);
+      });
+    }
+    if (brandLogo) {
+      brandLogo.setAttribute('role', 'button');
+      brandLogo.setAttribute('tabindex', '0');
+      brandLogo.addEventListener('click', brandHome);
+      brandLogo.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') brandHome(event);
+      });
+    }
     var settingsButton = document.getElementById('settingsButton');
     if (settingsButton) {
       settingsButton.addEventListener('click', function () {

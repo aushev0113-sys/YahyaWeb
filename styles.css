@@ -1599,3 +1599,9 @@ a.sponsor-detail-value {
   width: 100%;
   justify-content: center;
 }
+
+
+.brand-name,
+.brand-logo {
+  cursor: pointer;
+}
