@@ -294,6 +294,7 @@
   var state = {
     cityId: storeGet('city', 'nazran'),
     method: storeGet('method', 1),
+    gender: storeGet('gender', '') === 'female' ? 'female' : (storeGet('gender', '') === 'male' ? 'male' : ''),
     notifications: storeGet('notifications', false),
     adhanEnabled: storeGet('adhan', true),
     hadithSlots: normalizeHadithSlots(storeGet('hadithSlots', null)),
@@ -945,7 +946,9 @@
       var dua = findDua(key.slice(4));
       if (!dua) return;
       var text = dua.translation || dua.transcription || '';
-      var urls = quranAyahUrls(dua.source);
+      var urls = [];
+      if (dua.audio) urls.push(dua.audio);
+      urls = urls.concat(quranAyahUrls(dua.source));
       if (urls.length) {
         playAudioQueue(key, urls, function () { speakText(key, text); });
       } else {
@@ -2659,10 +2662,13 @@
       'Кибла: компас и мечети рядом',
       'Сторис для Инстаграма',
       'Выбор города и метода расчёта',
+      'Выбор пола: мужской или женский',
       'Сохранение и загрузка данных',
       'Спонсоры и помощь Безликим'
     ];
     var aboutChanges = [
+      'Озвучка дуа реальными чтецами',
+      'Выбор пола в настройках',
       'Отдельный раздел «Коран» с аятами 78:8 и 2:183',
       'Аят 2:183 «Аль-Бакара» в разделе «Дуа» с озвучкой',
       'Азкары утра и вечера со счётчиком и напоминанием',
@@ -2692,6 +2698,14 @@
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '<span>Назад</span>' +
       '</button>' +
+      '<div class="card">' +
+        '<p class="eyebrow">Профиль</p>' +
+        '<p class="hint" style="padding:0 0 8px">Пол сохраняется на этом устройстве и в файле данных.</p>' +
+        '<div class="segmented" style="display:flex; width:100%">' +
+          '<button type="button" data-gender="male" class="' + (state.gender === 'male' ? 'active' : '') + '" style="flex:1; text-align:center">Мужской</button>' +
+          '<button type="button" data-gender="female" class="' + (state.gender === 'female' ? 'active' : '') + '" style="flex:1; text-align:center">Женский</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">Намаз</p>' +
         '<div class="settings-group">' +
@@ -2750,7 +2764,7 @@
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">Данные</p>' +
-        '<p class="hint" style="padding:0 0 8px">Город, метод расчёта, избранные хадисы и дуа, тасбих.</p>' +
+        '<p class="hint" style="padding:0 0 8px">Город, метод расчёта, пол, избранные хадисы и дуа, тасбих.</p>' +
         '<div class="settings-group">' +
           '<button type="button" class="btn gold" id="exportDataBtn" style="width:100%">Сохранить данные</button>' +
           '<button type="button" class="btn" id="importDataBtn" style="width:100%">Загрузить данные</button>' +
@@ -2847,6 +2861,17 @@
         loadSchedule().then(function () {
           render();
         });
+      });
+    }
+    var genderButtons = root.querySelectorAll('[data-gender]');
+    for (var g = 0; g < genderButtons.length; g++) {
+      genderButtons[g].addEventListener('click', function (event) {
+        var value = event.currentTarget.getAttribute('data-gender') === 'female' ? 'female' : 'male';
+        if (value === state.gender) return;
+        state.gender = value;
+        storeSet('gender', value);
+        render();
+        toast(value === 'female' ? 'Выбрано: женский' : 'Выбрано: мужской');
       });
     }
     var notifToggle = document.getElementById('notifToggle');
@@ -2983,6 +3008,7 @@
       savedAt: new Date().toISOString(),
       city: state.cityId,
       method: state.method,
+      gender: state.gender || '',
       hadithFavs: getHadithFavs(),
       duaFavs: getDuaFavs(),
       tasbih: {
@@ -3033,6 +3059,10 @@
               break;
             }
           }
+        }
+        if (data.gender === 'male' || data.gender === 'female') {
+          state.gender = data.gender;
+          storeSet('gender', data.gender);
         }
         if (Array.isArray(data.hadithFavs)) {
           var hadiths = [];
