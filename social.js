@@ -6,6 +6,7 @@
   var ACCOUNTS_KEY = 'yahyaSocialAccounts';
   var SHARE_FALLBACK_KEY = 'yahyaCommunityShare';
   var NOTIF_SEEN_KEY = 'yahyaSocialNotifSeen';
+  var BOOKMARKS_KEY = 'yahyaSocialBookmarks';
   var PAGE_LIMIT = 20;
   var VIDEO_MAX_SECONDS = 60;
   var VIDEO_MAX_BYTES = 30 * 1024 * 1024;
@@ -26,7 +27,9 @@
     mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     micStop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor"/></svg>',
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5Z" fill="currentColor"/></svg>',
-    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/></svg>'
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1.2" fill="currentColor"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h10a1 1 0 0 1 1 1v14l-6-3.6-6 3.6v-14a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    bookmarkFilled: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5h10a1 1 0 0 1 1 1v14l-6-3.6-6 3.6v-14a1 1 0 0 1 1-1Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>'
   };
 
   var sb = null;
@@ -103,6 +106,11 @@
     notifSeq: 0,
     notifFilter: 'all',
     notifUnread: {},
+    bookmarkIds: [],
+    bookmarks: [],
+    bookmarksLoaded: false,
+    bookmarksBusy: false,
+    bookmarksQuery: '',
     admin: { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] }
   };
 
@@ -503,6 +511,7 @@
       if (!ok) { render(); return; }
       state.addingAccount = false;
       state.prevAccountId = null;
+      state.bookmarkIds = readBookmarkIds(me.id);
       Promise.all([loadFollows(), loadBlocks(), loadFollowRequests(), loadMyCounts()]).then(function () {
         var applied = applyPendingCommunity();
         render();
@@ -564,6 +573,11 @@
     state.notifSeq = 0;
     state.notifFilter = 'all';
     state.notifUnread = {};
+    state.bookmarkIds = [];
+    state.bookmarks = [];
+    state.bookmarksLoaded = false;
+    state.bookmarksBusy = false;
+    state.bookmarksQuery = '';
     pendingPostFocus = null;
     state.prevView = 'feed';
     state.admin = { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] };
@@ -771,7 +785,7 @@
     if (state.view === 'feed') activeTab = 'feed';
     else if (state.view === 'people') activeTab = 'people';
     else if (state.view === 'chats' || state.view === 'chat') activeTab = 'chats';
-    else if (state.view === 'profile' || state.view === 'admin' || state.view === 'settings') activeTab = 'profile';
+    else if (state.view === 'profile' || state.view === 'admin' || state.view === 'settings' || state.view === 'bookmarks') activeTab = 'profile';
     else if (state.view === 'notifications') {
       var pv = state.prevView;
       activeTab = pv === 'people' ? 'people' : (pv === 'chats' || pv === 'chat' ? 'chats' : (pv === 'profile' || pv === 'settings' || pv === 'admin' || pv === 'user' ? 'profile' : 'feed'));
@@ -795,6 +809,7 @@
     if (state.view === 'chat') { renderChat(root); return; }
     if (state.view === 'profile') { renderProfile(root); return; }
     if (state.view === 'settings') { renderSettingsScreen(root); return; }
+    if (state.view === 'bookmarks') { renderBookmarks(root); return; }
     if (state.view === 'user') { renderUser(root); return; }
     if (state.view === 'admin') { renderAdmin(root); return; }
     if (state.view === 'notifications') { renderNotifications(root); return; }
@@ -997,6 +1012,7 @@
         mediaHtml(post);
     }
     var repostTarget = isRepost ? post.repostOf : post.id;
+    var bookmarked = isBookmarked(post.id);
     return '<article class="card post-card" data-post="' + esc(post.id) + '">' +
       '<div class="post-head">' +
         '<button type="button" class="post-author" data-act="open-user" data-id="' + esc(post.author.id) + '">' +
@@ -1015,6 +1031,7 @@
         (!mine && repostTarget
           ? '<button type="button" class="post-action" data-act="repost" data-id="' + esc(repostTarget) + '" aria-label="Репост">' + ICON.repost + '</button>'
           : '') +
+        '<button type="button" class="post-action bookmark-btn' + (bookmarked ? ' saved' : '') + '" data-act="bookmark" data-id="' + esc(post.id) + '" aria-label="' + (bookmarked ? 'Убрать из закладок' : 'В закладки') + '">' + (bookmarked ? ICON.bookmarkFilled : ICON.bookmark) + '</button>' +
       '</div>' +
       commentsHtml +
     '</article>';
@@ -1167,6 +1184,7 @@
       '<div class="card">' +
         '<p class="eyebrow">Ещё</p>' +
         '<div class="settings-group">' +
+          '<button type="button" class="settings-row" data-act="open-bookmarks"><span>Закладки</span><span class="value">' + state.bookmarkIds.length + ' ›</span></button>' +
           (isStaff() ? '<button type="button" class="settings-row" data-act="admin"><span>' + (me.is_admin ? 'Админ-панель' : 'Модерация') + '</span><span class="value">›</span></button>' : '') +
           (state.followRequests.length ? '<button type="button" class="settings-row" data-act="follow-requests"><span>Заявки на подписку</span><span class="value">' + state.followRequests.length + ' ›</span></button>' : '') +
           '<button type="button" class="settings-row" data-act="accounts"><span>Аккаунты</span><span class="value">' + readAccounts().length + ' ›</span></button>' +
@@ -4008,6 +4026,165 @@
       }).catch(function () { toast('Нет связи с сервером'); });
   }
 
+  // MARK: - Закладки
+
+  function readBookmarksMap() {
+    try {
+      var map = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '{}');
+      return map && typeof map === 'object' ? map : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function readBookmarkIds(userId) {
+    var map = readBookmarksMap();
+    var list = map[userId];
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (x) { return typeof x === 'string' && x; });
+  }
+
+  function writeBookmarkIds(userId, ids) {
+    if (!userId) return;
+    var map = readBookmarksMap();
+    map[userId] = (ids || []).slice(0, 300);
+    try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(map)); } catch (e) {}
+  }
+
+  function isBookmarked(postId) {
+    return !!postId && state.bookmarkIds.indexOf(postId) !== -1;
+  }
+
+  function toggleBookmark(postId) {
+    if (!me || !postId) return;
+    var ids = state.bookmarkIds.slice();
+    var idx = ids.indexOf(postId);
+    var savedNow;
+    if (idx !== -1) {
+      ids.splice(idx, 1);
+      savedNow = false;
+      state.bookmarks = state.bookmarks.filter(function (p) { return p.id !== postId; });
+      toast('Убрано из закладок');
+    } else {
+      ids.unshift(postId);
+      savedNow = true;
+      toast('Сохранено в закладки');
+    }
+    state.bookmarkIds = ids;
+    writeBookmarkIds(me.id, ids);
+    render();
+  }
+
+  function bookmarkMatches(post, words) {
+    var a = post.author || {};
+    var hay = [post.text || '', a.name || '', a.nick || ''].join(' ').toLowerCase();
+    for (var i = 0; i < words.length; i++) {
+      if (hay.indexOf(words[i]) === -1) return false;
+    }
+    return true;
+  }
+
+  function bookmarkCard(post) {
+    var a = post.author || {};
+    var name = a.name || a.nick || 'Пользователь';
+    var text = post.text || (post.videoUrl ? 'Запись с видео' : (post.imageUrl ? 'Запись с фото' : 'Запись без текста'));
+    return '<div class="card bookmark-card">' +
+      '<div class="bookmark-body">' +
+        '<p class="post-text' + (post.text ? '' : ' muted') + '">' + esc(text) + '</p>' +
+        '<p class="bookmark-author">' + esc(name) + (a.nick ? ' · @' + esc(a.nick) : '') + '</p>' +
+      '</div>' +
+      '<button type="button" class="icon-btn plain bookmark-remove" data-act="bookmark" data-id="' + esc(post.id) + '" aria-label="Убрать из закладок">' + ICON.bookmarkFilled + '</button>' +
+    '</div>';
+  }
+
+  function bookmarksListHtml() {
+    if (!state.bookmarkIds.length) {
+      return '<div class="social-empty"><p class="hint">Здесь пока пусто. Нажмите на закладку у записи в ленте, чтобы сохранить её.</p></div>';
+    }
+    if (!state.bookmarksLoaded || state.bookmarksBusy) {
+      return '<div class="social-empty"><p class="hint">Загружаем закладки…</p></div>';
+    }
+    var query = String(state.bookmarksQuery || '').trim().toLowerCase();
+    var words = query ? query.split(/\s+/) : [];
+    var html = '';
+    var shown = 0;
+    for (var i = 0; i < state.bookmarks.length; i++) {
+      var p = state.bookmarks[i];
+      if (words.length && !bookmarkMatches(p, words)) continue;
+      html += bookmarkCard(p);
+      shown++;
+    }
+    if (!shown) {
+      html = '<div class="social-empty"><p class="hint">' + (words.length ? 'Ничего не найдено.' : 'Сохранённые записи не найдены.') + '</p></div>';
+    }
+    return html;
+  }
+
+  function renderBookmarksList() {
+    var el = $('bookmarksList');
+    if (el) el.innerHTML = bookmarksListHtml();
+  }
+
+  function renderBookmarks(root) {
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" data-act="bookmarks-back" aria-label="Назад">' + ICON.back + '</button>' +
+        '<h1>Закладки</h1>' +
+      '</div>' +
+      (state.bookmarkIds.length
+        ? '<input class="social-input bookmarks-search" id="bookmarksSearch" type="search" placeholder="Поиск по закладкам" autocomplete="off" value="' + esc(state.bookmarksQuery) + '">'
+        : '') +
+      '<div class="social-list" id="bookmarksList">' + bookmarksListHtml() + '</div>';
+    if (!state.bookmarksLoaded && !state.bookmarksBusy) loadBookmarks();
+  }
+
+  function loadBookmarks() {
+    if (!me || state.bookmarksBusy) return;
+    var ids = state.bookmarkIds.slice();
+    if (!ids.length) {
+      state.bookmarks = [];
+      state.bookmarksLoaded = true;
+      state.bookmarksBusy = false;
+      if (state.view === 'bookmarks') render();
+      return;
+    }
+    state.bookmarksBusy = true;
+    sb.from('social_posts')
+      .select(POST_FIELDS)
+      .in('id', ids)
+      .then(function (res) {
+        state.bookmarksBusy = false;
+        state.bookmarksLoaded = true;
+        if (res.error) {
+          toast('Не удалось загрузить закладки');
+          if (state.view === 'bookmarks') render();
+          return;
+        }
+        var byId = {};
+        (res.data || []).map(mapPost).forEach(function (p) { byId[p.id] = p; });
+        var ordered = [];
+        ids.forEach(function (id) { if (byId[id]) ordered.push(byId[id]); });
+        state.bookmarks = ordered;
+        if (state.view === 'bookmarks') render();
+      }).catch(function () {
+        state.bookmarksBusy = false;
+        state.bookmarksLoaded = true;
+        toast('Нет связи с сервером');
+        if (state.view === 'bookmarks') render();
+      });
+  }
+
+  function openBookmarks() {
+    if (!me) return;
+    state.view = 'bookmarks';
+    state.profileEdit = false;
+    state.bookmarksLoaded = false;
+    state.bookmarksBusy = false;
+    state.bookmarksQuery = '';
+    render();
+    loadBookmarks();
+  }
+
   // MARK: - Events
 
   function onClick(ev) {
@@ -4019,6 +4196,9 @@
     if (act === 'setup-save') { saveSetup(); return; }
     if (act === 'copy-schema') { copySchema(); return; }
     if (act === 'open-notifications') { openNotifications(); return; }
+    if (act === 'open-bookmarks') { openBookmarks(); return; }
+    if (act === 'bookmarks-back') { state.view = 'settings'; state.profileEdit = false; render(); return; }
+    if (act === 'bookmark') { toggleBookmark(id); return; }
     if (act === 'open-notification') { openNotification(id); return; }
     if (act === 'notif-filter') { state.notifFilter = el.getAttribute('data-v') === 'unread' ? 'unread' : 'all'; render(); return; }
     if (act === 'notifications-back') {
@@ -4164,6 +4344,11 @@
     if (t.id === 'authNick') { state.authForm.nick = t.value; return; }
     if (t.id === 'authName') { state.authForm.name = t.value; return; }
     if (t.id === 'composeText') { state.composeText = t.value; return; }
+    if (t.id === 'bookmarksSearch') {
+      state.bookmarksQuery = t.value;
+      renderBookmarksList();
+      return;
+    }
     if (t.id === 'peopleSearch') {
       state.peopleQuery = t.value;
       clearTimeout(onInput.peopleTimer);
