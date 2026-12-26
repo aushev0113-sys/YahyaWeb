@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'ayah-src.mp4'
+      - '.github/workflows/ayah-audio.yml'
 
 permissions:
   contents: write
@@ -17,6 +18,8 @@ jobs:
       - name: Extract audio
         if: hashFiles('ayah-src.mp4') != ''
         run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           ffmpeg -y -i ayah-src.mp4 -vn -ac 1 -ar 44100 -b:a 96k assets/ayah-2-183.mp3
           rm ayah-src.mp4
 
