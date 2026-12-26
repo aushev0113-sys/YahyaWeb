@@ -5,6 +5,7 @@
   var LOCAL_KEY = 'yahyaSocialConfig';
   var ACCOUNTS_KEY = 'yahyaSocialAccounts';
   var SHARE_FALLBACK_KEY = 'yahyaCommunityShare';
+  var NOTIF_SEEN_KEY = 'yahyaSocialNotifSeen';
   var PAGE_LIMIT = 20;
   var VIDEO_MAX_SECONDS = 60;
   var VIDEO_MAX_BYTES = 30 * 1024 * 1024;
@@ -42,6 +43,7 @@
   var voiceStarting = false;
   var voiceAudio = null;
   var voiceAudioId = null;
+  var pendingPostFocus = null;
 
   var state = {
     ready: false,
@@ -95,6 +97,12 @@
     followRequests: [],
     myCounts: null,
     userCounts: null,
+    notifications: [],
+    notificationsLoaded: false,
+    notificationsBusy: false,
+    notifSeq: 0,
+    notifFilter: 'all',
+    notifUnread: {},
     admin: { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] }
   };
 
@@ -499,6 +507,7 @@
         var applied = applyPendingCommunity();
         render();
         loadFeed(true);
+        loadNotifications(false);
         if (applied) {
           toast('Карточка из Яхья добавлена — нажмите «Опубликовать»');
           setTimeout(function () {
@@ -549,6 +558,13 @@
     state.composeBusy = false;
     state.voiceRecording = false;
     state.voiceSending = false;
+    state.notifications = [];
+    state.notificationsLoaded = false;
+    state.notificationsBusy = false;
+    state.notifSeq = 0;
+    state.notifFilter = 'all';
+    state.notifUnread = {};
+    pendingPostFocus = null;
     state.prevView = 'feed';
     state.admin = { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] };
   }
@@ -749,12 +765,17 @@
     if (!root) return;
     var tabbar = $('socialTabbar');
     var signedIn = !!(session && me && state.ready);
+    updateBell(signedIn);
     if (tabbar) tabbar.hidden = !signedIn || state.view === 'chat';
     var activeTab = '';
     if (state.view === 'feed') activeTab = 'feed';
     else if (state.view === 'people') activeTab = 'people';
     else if (state.view === 'chats' || state.view === 'chat') activeTab = 'chats';
     else if (state.view === 'profile' || state.view === 'admin' || state.view === 'settings') activeTab = 'profile';
+    else if (state.view === 'notifications') {
+      var pv = state.prevView;
+      activeTab = pv === 'people' ? 'people' : (pv === 'chats' || pv === 'chat' ? 'chats' : (pv === 'profile' || pv === 'settings' || pv === 'admin' || pv === 'user' ? 'profile' : 'feed'));
+    }
     var tabs = document.querySelectorAll('#socialTabbar .tab');
     for (var i = 0; i < tabs.length; i++) {
       tabs[i].classList.toggle('active', tabs[i].getAttribute('data-soc-tab') === activeTab);
@@ -776,6 +797,7 @@
     if (state.view === 'settings') { renderSettingsScreen(root); return; }
     if (state.view === 'user') { renderUser(root); return; }
     if (state.view === 'admin') { renderAdmin(root); return; }
+    if (state.view === 'notifications') { renderNotifications(root); return; }
     renderFeed(root);
   }
 
@@ -891,6 +913,18 @@
       }
     }
     root.innerHTML = composer + '<div class="social-list">' + list + '</div>';
+    if (pendingPostFocus) {
+      var focusId = pendingPostFocus;
+      var focusCard = root.querySelector('[data-post="' + focusId + '"]');
+      if (focusCard) {
+        pendingPostFocus = null;
+        setTimeout(function () {
+          if (focusCard.scrollIntoView) focusCard.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          focusCard.classList.add('post-focus');
+          setTimeout(function () { focusCard.classList.remove('post-focus'); }, 2400);
+        }, 80);
+      }
+    }
     if (!state.feedLoaded && !state.feedBusy) loadFeed(true);
   }
 
@@ -3631,6 +3665,8 @@
     if (!session || !me) return;
     stopChatPolling();
     closeSheet();
+    state.notifUnread = {};
+    pendingPostFocus = null;
     state.view = tab;
     if (tab === 'feed') {
       render();
@@ -3653,6 +3689,325 @@
     }
   }
 
+  // MARK: - Уведомления
+
+  function readNotifSeenMap() {
+    try {
+      var map = JSON.parse(localStorage.getItem(NOTIF_SEEN_KEY) || '{}');
+      return map && typeof map === 'object' ? map : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function notifSeenSet(userId) {
+    var map = readNotifSeenMap();
+    var list = map[userId];
+    var set = {};
+    if (Array.isArray(list)) {
+      for (var i = 0; i < list.length; i++) set[list[i]] = true;
+    }
+    return set;
+  }
+
+  function markNotifSeen(userId, ids) {
+    if (!userId || !ids || !ids.length) return;
+    var map = readNotifSeenMap();
+    var list = Array.isArray(map[userId]) ? map[userId].slice() : [];
+    var set = {};
+    for (var i = 0; i < list.length; i++) set[list[i]] = true;
+    for (var j = 0; j < ids.length; j++) set[ids[j]] = true;
+    var next = Object.keys(set);
+    if (next.length > 400) next = next.slice(next.length - 400);
+    map[userId] = next;
+    try { localStorage.setItem(NOTIF_SEEN_KEY, JSON.stringify(map)); } catch (e) {}
+  }
+
+  function unreadNotificationCount() {
+    if (!me) return 0;
+    var seen = notifSeenSet(me.id);
+    var count = 0;
+    for (var i = 0; i < state.notifications.length; i++) {
+      var n = state.notifications[i];
+      if (!n.read && !seen[n.id]) count++;
+    }
+    return count;
+  }
+
+  function updateNotifBadge() {
+    var badge = $('socialBellBadge');
+    if (!badge) return;
+    var count = session && me ? unreadNotificationCount() : 0;
+    if (count > 0) {
+      badge.textContent = count > 99 ? '99+' : String(count);
+      badge.hidden = false;
+    } else {
+      badge.textContent = '0';
+      badge.hidden = true;
+    }
+  }
+
+  function updateBell(signedIn) {
+    var bell = $('socialBell');
+    if (bell) bell.hidden = !signedIn;
+    if (signedIn) {
+      updateNotifBadge();
+    } else {
+      var badge = $('socialBellBadge');
+      if (badge) badge.hidden = true;
+    }
+  }
+
+  function notificationText(n) {
+    var a = n.actor || {};
+    var name = a.name || (a.nick ? '@' + a.nick : 'Пользователь');
+    if (n.kind === 'like') return name + ' понравилось вашей записи';
+    if (n.kind === 'comment') return name + ' прокомментировал вашу запись';
+    if (n.kind === 'request') return name + ' хочет подписаться на вас';
+    if (n.kind === 'follow') return name + ' подписался на вас';
+    if (n.kind === 'message') return name + ' отправил вам сообщение';
+    return name;
+  }
+
+  function notificationRow(n, unread) {
+    return '<button type="button" class="card notif-row' + (unread ? ' unread' : '') + '" data-act="open-notification" data-id="' + esc(n.id) + '">' +
+      avatarHtml(n.actor, 'sm') +
+      '<span class="notif-text">' +
+        '<span class="notif-line">' + esc(notificationText(n)) + '</span>' +
+        '<span class="notif-time">' + esc(timeAgo(n.createdAt)) + '</span>' +
+      '</span>' +
+      (unread ? '<span class="notif-dot" aria-label="Непрочитанное"></span>' : '') +
+    '</button>';
+  }
+
+  function renderNotifications(root) {
+    var filter = state.notifFilter === 'unread' ? 'unread' : 'all';
+    var items = state.notifications || [];
+    var rows = '';
+    var shown = 0;
+    for (var i = 0; i < items.length; i++) {
+      var unread = !!state.notifUnread[items[i].id];
+      if (filter === 'unread' && !unread) continue;
+      rows += notificationRow(items[i], unread);
+      shown++;
+    }
+    if (!shown) {
+      var emptyText = state.notificationsBusy
+        ? 'Загружаем…'
+        : (filter === 'unread' ? 'Непрочитанных событий нет.' : 'Пока нет событий. Лайки, комментарии, подписки и сообщения появятся здесь.');
+      rows = '<div class="social-empty"><p class="hint">' + emptyText + '</p></div>';
+    }
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" data-act="notifications-back" aria-label="Назад">' + ICON.back + '</button>' +
+        '<h1>Уведомления</h1>' +
+      '</div>' +
+      '<div class="segmented notif-tabs">' +
+        '<button type="button" data-act="notif-filter" data-v="all" class="' + (filter === 'all' ? 'active' : '') + '">Все</button>' +
+        '<button type="button" data-act="notif-filter" data-v="unread" class="' + (filter === 'unread' ? 'active' : '') + '">Непрочитанные</button>' +
+      '</div>' +
+      '<div class="social-list">' + rows + '</div>';
+  }
+
+  function loadNotifications(markRead) {
+    if (!me) return Promise.resolve();
+    var uid = me.id;
+    var seq = ++state.notifSeq;
+    state.notificationsBusy = true;
+    var qPosts = sb.from('social_posts')
+      .select('id, created_at, social_likes(user_id, created_at), social_comments(id, author_id, text, created_at)')
+      .eq('author_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(30);
+    var qFollows = sb.from('social_follows')
+      .select('follower_id, status, created_at')
+      .eq('following_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    var qMessages = sb.from('social_messages')
+      .select('id, conversation_id, sender_id, text, created_at, read_at')
+      .neq('sender_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    return Promise.all([qPosts, qFollows, qMessages]).then(function (out) {
+      if (seq !== state.notifSeq || !me || me.id !== uid) return;
+      var postsRes = out[0] || {};
+      var followsRes = out[1] || {};
+      var messagesRes = out[2] || {};
+      if (postsRes.error && followsRes.error && messagesRes.error) {
+        state.notificationsBusy = false;
+        if (state.view === 'notifications') render();
+        return;
+      }
+      var events = [];
+      var actorIds = {};
+      (postsRes.data || []).forEach(function (p) {
+        (p.social_likes || []).forEach(function (l) {
+          if (!l || l.user_id === uid) return;
+          actorIds[l.user_id] = true;
+          events.push({ id: 'like:' + p.id + ':' + l.user_id, kind: 'like', createdAt: l.created_at, actorId: l.user_id, postId: p.id, read: false });
+        });
+        (p.social_comments || []).forEach(function (c) {
+          if (!c || c.author_id === uid) return;
+          actorIds[c.author_id] = true;
+          events.push({ id: 'comment:' + c.id, kind: 'comment', createdAt: c.created_at, actorId: c.author_id, postId: p.id, read: false });
+        });
+      });
+      (followsRes.data || []).forEach(function (f) {
+        actorIds[f.follower_id] = true;
+        events.push({
+          id: 'follow:' + f.follower_id + ':' + f.created_at,
+          kind: f.status === 'pending' ? 'request' : 'follow',
+          createdAt: f.created_at,
+          actorId: f.follower_id,
+          read: false
+        });
+      });
+      (messagesRes.data || []).forEach(function (m) {
+        actorIds[m.sender_id] = true;
+        events.push({
+          id: 'message:' + m.id,
+          kind: 'message',
+          createdAt: m.created_at,
+          actorId: m.sender_id,
+          conversationId: m.conversation_id,
+          read: !!m.read_at
+        });
+      });
+      var ids = Object.keys(actorIds);
+      var qProfiles = ids.length
+        ? sb.from('social_profiles').select('id, nick, name, gender, avatar_url').in('id', ids)
+        : Promise.resolve({ data: [] });
+      return qProfiles.then(function (pres) {
+        if (seq !== state.notifSeq || !me || me.id !== uid) return;
+        state.notificationsBusy = false;
+        var profs = {};
+        ((pres && pres.data) || []).forEach(function (pr) { profs[pr.id] = pr; });
+        events.forEach(function (ev) {
+          var pr = profs[ev.actorId];
+          ev.actor = pr
+            ? { id: pr.id, nick: pr.nick || '', name: pr.name || '', gender: pr.gender || 'm', avatar_url: pr.avatar_url || '' }
+            : { id: ev.actorId, nick: '', name: 'Пользователь', gender: 'm', avatar_url: '' };
+        });
+        events.sort(function (a, b) {
+          var ta = new Date(a.createdAt).getTime() || 0;
+          var tb = new Date(b.createdAt).getTime() || 0;
+          return tb - ta;
+        });
+        if (events.length > 80) events = events.slice(0, 80);
+        state.notifications = events;
+        state.notificationsLoaded = true;
+        if (markRead) {
+          var seen = notifSeenSet(uid);
+          var unread = {};
+          for (var i = 0; i < events.length; i++) {
+            if (!events[i].read && !seen[events[i].id]) unread[events[i].id] = true;
+          }
+          var already = state.notifUnread || {};
+          Object.keys(unread).forEach(function (k) { already[k] = true; });
+          state.notifUnread = already;
+          markNotifSeen(uid, events.map(function (e) { return e.id; }));
+        }
+        updateNotifBadge();
+        if (state.view === 'notifications') render();
+      });
+    }).catch(function () {
+      if (seq === state.notifSeq) state.notificationsBusy = false;
+      if (state.view === 'notifications') render();
+    });
+  }
+
+  function openNotifications() {
+    if (!me) return;
+    if (state.view !== 'notifications') state.prevView = state.view;
+    state.view = 'notifications';
+    state.notifUnread = {};
+    render();
+    loadNotifications(true);
+  }
+
+  function openNotification(id) {
+    var n = null;
+    for (var i = 0; i < state.notifications.length; i++) {
+      if (state.notifications[i].id === id) { n = state.notifications[i]; break; }
+    }
+    if (!n) return;
+    if (n.kind === 'like' || n.kind === 'comment') {
+      openPostFromNotification(n.postId);
+      return;
+    }
+    if (n.kind === 'message') {
+      openChatFromNotification(n.conversationId);
+      return;
+    }
+    if (n.kind === 'follow' || n.kind === 'request') {
+      openUser(n.actorId);
+    }
+  }
+
+  function openPostFromNotification(postId) {
+    if (!postId) return;
+    closeSheet();
+    pendingPostFocus = postId;
+    state.view = 'feed';
+    state.profileEdit = false;
+    if (getPost(postId)) {
+      render();
+      return;
+    }
+    render();
+    sb.from('social_posts')
+      .select(POST_FIELDS)
+      .eq('id', postId)
+      .maybeSingle()
+      .then(function (res) {
+        if (state.view !== 'feed') return;
+        if (res && res.data) {
+          var p = mapPost(res.data);
+          if (!getPost(p.id)) state.feed = [p].concat(state.feed);
+          render();
+        } else if (pendingPostFocus === postId) {
+          pendingPostFocus = null;
+          toast('Запись не найдена');
+        }
+      }).catch(function () {
+        if (pendingPostFocus === postId) pendingPostFocus = null;
+      });
+  }
+
+  function openChatFromNotification(convId) {
+    if (!convId || !me) return;
+    closeSheet();
+    var known = null;
+    for (var i = 0; i < state.chats.length; i++) {
+      if (state.chats[i].id === convId) known = state.chats[i];
+    }
+    if (known) { openChat(convId); return; }
+    sb.from('social_conversations')
+      .select('id, user_a, user_b')
+      .eq('id', convId)
+      .maybeSingle()
+      .then(function (res) {
+        var c = res && res.data;
+        if (!c) { toast('Чат не найден'); return; }
+        var otherId = c.user_a === me.id ? c.user_b : c.user_a;
+        return sb.from('social_profiles')
+          .select('id, nick, name, gender, avatar_url, dm_policy')
+          .eq('id', otherId)
+          .maybeSingle()
+          .then(function (pres) {
+            if (!pres || !pres.data) { toast('Чат не найден'); return; }
+            state.activeChatId = c.id;
+            state.chatOther = pres.data;
+            state.messages = [];
+            state.view = 'chat';
+            render();
+            loadMessages(true);
+            startChatPolling();
+          });
+      }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
   // MARK: - Events
 
   function onClick(ev) {
@@ -3663,6 +4018,20 @@
     var postId = el.getAttribute('data-post') || '';
     if (act === 'setup-save') { saveSetup(); return; }
     if (act === 'copy-schema') { copySchema(); return; }
+    if (act === 'open-notifications') { openNotifications(); return; }
+    if (act === 'open-notification') { openNotification(id); return; }
+    if (act === 'notif-filter') { state.notifFilter = el.getAttribute('data-v') === 'unread' ? 'unread' : 'all'; render(); return; }
+    if (act === 'notifications-back') {
+      state.notifUnread = {};
+      pendingPostFocus = null;
+      state.view = state.prevView && state.prevView !== 'notifications' ? state.prevView : 'feed';
+      render();
+      if (state.view === 'chat' && state.activeChatId) {
+        loadMessages(false);
+        startChatPolling();
+      }
+      return;
+    }
     if (act === 'auth-mode') { state.authMode = el.getAttribute('data-mode') === 'signup' ? 'signup' : 'signin'; render(); return; }
     if (act === 'pick-gender') {
       state.signupGender = el.getAttribute('data-gender') === 'f' ? 'f' : 'm';
@@ -3827,6 +4196,11 @@
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('keydown', onKeydown);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (!session || !me || !state.ready) return;
+      loadNotifications(state.view === 'notifications');
+    });
 
     var sheetClose = $('socialSheetClose');
     if (sheetClose) sheetClose.addEventListener('click', closeSheet);

@@ -27,6 +27,85 @@ a.icon-btn {
   color: rgba(233, 195, 117, 0.82);
 }
 
+.bell-btn {
+  position: relative;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--gold);
+  color: #051510;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  border: 1.5px solid #071c14;
+  box-sizing: content-box;
+}
+
+.notif-tabs {
+  width: 100%;
+}
+
+.notif-tabs button {
+  flex: 1 1 50%;
+  text-align: center;
+}
+
+.notif-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.notif-row.unread {
+  border-color: rgba(233, 195, 117, 0.36);
+}
+
+.notif-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.notif-line {
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.notif-time {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.notif-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex: none;
+}
+
+.post-card.post-focus {
+  box-shadow: 0 0 0 2px rgba(233, 195, 117, 0.65);
+}
+
 .social-view {
   gap: 14px;
 }
