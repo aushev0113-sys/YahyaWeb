@@ -927,10 +927,13 @@
     if (key.indexOf('ayat:') === 0) {
       var featured = findFeaturedAyat(key);
       if (!featured) return;
-      var ayatUrl = 'https://everyayah.com/data/Alafasy_128kbps/' +
-        ('00' + featured.sura).slice(-3) + ('00' + featured.ayah).slice(-3) + '.mp3';
-      var ayatUrls = [ayatUrl];
-      if (featured.localAudio) ayatUrls.unshift(featured.localAudio);
+      var ayatUrls = [];
+      if (featured.localAudio) {
+        ayatUrls.push(featured.localAudio);
+      } else {
+        ayatUrls.push('https://everyayah.com/data/Alafasy_128kbps/' +
+          ('00' + featured.sura).slice(-3) + ('00' + featured.ayah).slice(-3) + '.mp3');
+      }
       playAudioQueue(key, ayatUrls, function () {
         speakText(key, featured.translation);
       });
