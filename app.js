@@ -1787,17 +1787,13 @@
     var selected = selectedMosque(city, mosques);
     var mosqueBlock = '';
     if (selected) {
-      var query = selected.address
-        ? selected.address + ', ' + (selected.city || city.name)
-        : (selected.city || city.name);
-      var route = 'https://maps.google.com/?q=' + encodeURIComponent(query);
       mosqueBlock =
         '<div class="card">' +
           '<p class="eyebrow">Мечеть для маршрута</p>' +
           '<p class="mosque-name">' + esc(selected.name) + '</p>' +
           '<p class="mosque-addr">' + esc((selected.city || city.name) + (selected.address ? ', ' + selected.address : '')) + '</p>' +
           '<div class="card-actions">' +
-            '<a class="btn small gold" href="' + route + '" target="_blank" rel="noopener">Маршрут</a>' +
+            '<button type="button" class="btn small gold" id="routeBtn">Маршрут</button>' +
             '<button type="button" class="btn small" id="pickMosqueBtn">Выбрать мечеть</button>' +
           '</div>' +
         '</div>';
@@ -1848,10 +1844,73 @@
     }
     var pickButton = document.getElementById('pickMosqueBtn');
     if (pickButton) pickButton.addEventListener('click', openMosqueSheet);
+    var routeButton = document.getElementById('routeBtn');
+    if (routeButton && selected) {
+      routeButton.addEventListener('click', function () {
+        openRouteChooser(selected, city);
+      });
+    }
     applyHeading();
     refreshMosquesShared().then(function (updated) {
       if (updated && state.tab === 'qibla') render();
     });
+  }
+
+  function routeQuery(mosque, city) {
+    return [mosque.name, mosque.address, mosque.city || city.name]
+      .filter(function (part) { return part; })
+      .join(', ');
+  }
+
+  function openRouteChooser(mosque, city) {
+    var query = encodeURIComponent(routeQuery(mosque, city));
+    var options = [
+      { title: 'Карты Apple', url: 'https://maps.apple.com/?daddr=' + query + '&dirflg=d' },
+      { title: 'Яндекс Навигатор', url: 'https://yandex.ru/maps/?rtext=~' + query + '&rtt=auto' },
+      { title: 'Google Карты', url: 'https://www.google.com/maps/dir/?api=1&destination=' + query + '&travelmode=driving' }
+    ];
+    var existing = document.getElementById('routeSheet');
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    var backdrop = document.createElement('div');
+    backdrop.className = 'sheet-backdrop';
+    backdrop.id = 'routeSheet';
+    var html =
+      '<div class="sheet" role="dialog" aria-modal="true" aria-label="Открыть маршрут">' +
+        '<div class="sheet-head"><h2>Открыть маршрут в…</h2>' +
+          '<button type="button" class="icon-btn" id="closeRouteSheet" aria-label="Закрыть">✕</button>' +
+        '</div>' +
+        '<div class="sheet-body">' +
+          '<p class="hint">' + esc(mosque.name) + '</p>';
+    for (var i = 0; i < options.length; i++) {
+      html += '<button type="button" class="btn' + (i === 0 ? ' gold' : '') + '" data-route-option="' + i + '">' + esc(options[i].title) + '</button>';
+    }
+    html +=
+          '<button type="button" class="btn" id="routeCancelBtn">Отмена</button>' +
+        '</div>' +
+      '</div>';
+    backdrop.innerHTML = html;
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener('click', function (event) {
+      if (event.target === backdrop) closeRouteSheet();
+    });
+    var closeBtn = document.getElementById('closeRouteSheet');
+    if (closeBtn) closeBtn.addEventListener('click', closeRouteSheet);
+    var cancelBtn = document.getElementById('routeCancelBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeRouteSheet);
+    var buttons = backdrop.querySelectorAll('[data-route-option]');
+    for (var b = 0; b < buttons.length; b++) {
+      buttons[b].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-route-option'));
+        var option = options[index];
+        closeRouteSheet();
+        if (option) window.location.href = option.url;
+      });
+    }
+  }
+
+  function closeRouteSheet() {
+    var sheet = document.getElementById('routeSheet');
+    if (sheet && sheet.parentNode) sheet.parentNode.removeChild(sheet);
   }
 
   function openMosqueSheet() {
