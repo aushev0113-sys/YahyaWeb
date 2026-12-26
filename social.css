@@ -530,6 +530,10 @@ a.icon-btn {
   height: 22px;
 }
 
+.edit-post-text {
+  min-height: 140px;
+}
+
 .post-comments {
   display: flex;
   flex-direction: column;

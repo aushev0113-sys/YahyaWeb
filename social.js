@@ -13,6 +13,7 @@
   var VIDEO_SOURCE_MAX_BYTES = 300 * 1024 * 1024;
   var VOICE_MAX_SECONDS = 60;
   var VOICE_PREFIX = '[[voice]]';
+  var EDITED_MARK = '[[edited]]';
 
   var ICON = {
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
@@ -49,6 +50,7 @@
   var pendingPostFocus = null;
   var lastPostTapId = null;
   var lastPostTapAt = 0;
+  var postEditBusy = false;
 
   var state = {
     ready: false,
@@ -1021,7 +1023,7 @@
           avatarHtml(post.author, 'sm') +
           '<span class="post-author-text">' +
             '<span class="post-name">' + esc(post.author.name || post.author.nick) + '</span>' +
-            '<span class="post-nick">@' + esc(post.author.nick) + ' · ' + esc(timeAgo(post.createdAt)) + '</span>' +
+            '<span class="post-nick">@' + esc(post.author.nick) + ' · ' + esc(timeAgo(post.createdAt)) + (post.edited ? ' · изменено' : '') + '</span>' +
           '</span>' +
         '</button>' +
         '<button type="button" class="icon-btn plain post-menu" data-act="post-menu" data-id="' + esc(post.id) + '" aria-label="Действия">⋯</button>' +
@@ -1410,6 +1412,7 @@
     var prof = row.social_profiles || {};
     var likes = row.social_likes || [];
     var comments = row.social_comments || [];
+    var parsedText = parseEditedText(row.text);
     var repostAuthor = null;
     if (row.repost_author_id) {
       var rp = row.repost_author || {};
@@ -1426,7 +1429,8 @@
     return {
       id: row.id,
       authorId: row.author_id,
-      text: row.text || '',
+      text: parsedText.text,
+      edited: parsedText.edited,
       imageUrl: isVideo ? '' : media,
       videoUrl: isVideo ? media : '',
       repostOf: row.repost_of || null,
@@ -1442,6 +1446,14 @@
       likeIds: likes.map(function (x) { return x.user_id; }),
       commentsCount: comments.length
     };
+  }
+
+  function parseEditedText(raw) {
+    var s = String(raw == null ? '' : raw);
+    if (s.indexOf(EDITED_MARK) === 0) {
+      return { text: s.slice(EDITED_MARK.length), edited: true };
+    }
+    return { text: s, edited: false };
   }
 
   var POST_FIELDS = 'id, author_id, text, image_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
@@ -2707,6 +2719,9 @@
     var isRepost = !!post.repostOf;
     var canDelete = post.authorId === me.id || isStaff();
     var html = '';
+    if (post.authorId === me.id) {
+      html += '<button type="button" class="settings-row" data-act="edit-post" data-id="' + esc(post.id) + '"><span>Редактировать</span><span class="value">›</span></button>';
+    }
     if (canDelete) {
       html += '<button type="button" class="settings-row" data-act="delete-post" data-id="' + esc(post.id) + '"><span>' + (isRepost ? 'Удалить репост' : 'Удалить запись') + '</span><span class="value">›</span></button>';
     }
@@ -2719,6 +2734,78 @@
     html += '<button type="button" class="settings-row" data-act="report-post" data-id="' + esc(post.id) + '"><span>Пожаловаться</span><span class="value">›</span></button>' +
       '<button type="button" class="settings-row" data-act="open-user" data-id="' + esc(post.authorId) + '"><span>Открыть профиль</span><span class="value">›</span></button>';
     openSheet(isRepost ? 'Репост' : 'Запись', html);
+  }
+
+  function openEditPost(postId) {
+    var post = getPost(postId);
+    if (!post || post.authorId !== me.id) return;
+    closeSheet();
+    var maxLen = 4000 - EDITED_MARK.length;
+    var html = '<div class="form-stack">' +
+      '<textarea class="social-textarea edit-post-text" id="editPostText" maxlength="' + maxLen + '" placeholder="Текст записи">' + esc(post.text || '') + '</textarea>' +
+      '<div class="card-actions">' +
+        '<button type="button" class="btn gold small" data-act="save-post-edit" data-id="' + esc(post.id) + '">Сохранить</button>' +
+        '<button type="button" class="btn small" data-act="cancel-post-edit">Отмена</button>' +
+      '</div>' +
+    '</div>';
+    openSheet('Редактировать запись', html);
+    var ta = $('editPostText');
+    if (ta) {
+      setTimeout(function () {
+        try {
+          ta.focus();
+          var end = ta.value.length;
+          ta.setSelectionRange(end, end);
+        } catch (e) {}
+      }, 60);
+    }
+  }
+
+  function applyPostEdit(postId, rawText) {
+    var parsed = parseEditedText(rawText);
+    eachPost(postId, function (p) {
+      p.text = parsed.text;
+      p.edited = parsed.edited;
+    });
+    for (var i = 0; i < state.bookmarks.length; i++) {
+      if (state.bookmarks[i].id === postId) {
+        state.bookmarks[i].text = parsed.text;
+        state.bookmarks[i].edited = parsed.edited;
+      }
+    }
+  }
+
+  function savePostEdit(postId) {
+    if (!me) return;
+    var post = getPost(postId);
+    if (!post || post.authorId !== me.id) return;
+    var area = $('editPostText');
+    var text = area ? String(area.value || '').trim() : '';
+    var hasMedia = !!(post.imageUrl || post.videoUrl || post.repostOf);
+    if (!text && !hasMedia) {
+      toast('Введите текст записи');
+      return;
+    }
+    if (postEditBusy) return;
+    postEditBusy = true;
+    var raw = EDITED_MARK + text.slice(0, 4000 - EDITED_MARK.length);
+    sb.from('social_posts')
+      .update({ text: raw })
+      .eq('id', postId)
+      .then(function (res) {
+        postEditBusy = false;
+        if (res.error) {
+          toast('Не удалось сохранить запись');
+          return;
+        }
+        closeSheet();
+        applyPostEdit(postId, raw);
+        toast('Запись изменена');
+        render();
+      }).catch(function () {
+        postEditBusy = false;
+        toast('Нет связи с сервером');
+      });
   }
 
   function reportSheet(kind, id, title) {
@@ -2793,7 +2880,7 @@
             return sb.from('social_posts')
               .insert({
                 author_id: me.id,
-                text: orig.text || '',
+                text: parseEditedText(orig.text).text || '',
                 image_url: orig.image_url || null,
                 repost_of: realId,
                 repost_author_id: orig.author_id
@@ -2981,8 +3068,9 @@
             if (r.target_kind === 'post') {
               kindLabel = 'Запись';
               var p = posts[r.target_id];
+              var pText = p ? parseEditedText(p.text).text : '';
               target = p
-                ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: p.text || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : '[без текста]')) }
+                ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: pText || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : '[без текста]')) }
                 : { exists: false, text: 'Запись уже удалена' };
             } else if (r.target_kind === 'comment') {
               kindLabel = 'Комментарий';
@@ -3157,7 +3245,8 @@
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var prof = p.social_profiles || {};
-      var text = p.text || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]')));
+      var pText = parseEditedText(p.text).text;
+      var text = pText || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]')));
       html += '<div class="card admin-row">' +
         '<div class="admin-row-head">' +
           '<span class="admin-row-name">' + esc(prof.name || prof.nick || 'Автор') + ' <span class="post-nick">@' + esc(prof.nick || '') + '</span></span>' +
@@ -4133,7 +4222,7 @@
     return '<div class="card bookmark-card">' +
       '<div class="bookmark-body">' +
         '<p class="post-text' + (post.text ? '' : ' muted') + '">' + esc(text) + '</p>' +
-        '<p class="bookmark-author">' + esc(name) + (a.nick ? ' · @' + esc(a.nick) : '') + '</p>' +
+        '<p class="bookmark-author">' + esc(name) + (a.nick ? ' · @' + esc(a.nick) : '') + (post.edited ? ' · изменено' : '') + '</p>' +
       '</div>' +
       '<button type="button" class="icon-btn plain bookmark-remove" data-act="bookmark" data-id="' + esc(post.id) + '" aria-label="Убрать из закладок">' + ICON.bookmarkFilled + '</button>' +
     '</div>';
@@ -4307,6 +4396,9 @@
     if (act === 'send-comment') { sendComment(id); return; }
     if (act === 'delete-comment') { deleteComment(id, postId); return; }
     if (act === 'post-menu') { postMenu(id); return; }
+    if (act === 'edit-post') { openEditPost(id); return; }
+    if (act === 'save-post-edit') { savePostEdit(id); return; }
+    if (act === 'cancel-post-edit') { closeSheet(); return; }
     if (act === 'delete-post') { deletePost(id); return; }
     if (act === 'report-post') { reportSheet('post', id, 'Жалоба на запись'); return; }
     if (act === 'report-profile') { reportSheet('profile', id, 'Жалоба на профиль'); return; }
