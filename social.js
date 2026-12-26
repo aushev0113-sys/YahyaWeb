@@ -862,6 +862,10 @@
     if (!state.feedLoaded && !state.feedBusy) loadFeed(true);
   }
 
+  function isVideoUrl(url) {
+    return /\.(mp4|mov|m4v|webm|3gp)(\?|#|$)/i.test(String(url || ''));
+  }
+
   function mediaHtml(post) {
     if (post.videoUrl) {
       return '<div class="post-video-wrap">' +
@@ -1317,12 +1321,14 @@
         avatar_url: rp.avatar_url || ''
       };
     }
+    var media = row.image_url || '';
+    var isVideo = isVideoUrl(media);
     return {
       id: row.id,
       authorId: row.author_id,
       text: row.text || '',
-      imageUrl: row.image_url || '',
-      videoUrl: row.video_url || '',
+      imageUrl: isVideo ? '' : media,
+      videoUrl: isVideo ? media : '',
       repostOf: row.repost_of || null,
       repostAuthor: repostAuthor,
       createdAt: row.created_at,
@@ -1338,7 +1344,7 @@
     };
   }
 
-  var POST_FIELDS = 'id, author_id, text, image_url, video_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
+  var POST_FIELDS = 'id, author_id, text, image_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
 
   function loadFeed(reset) {
     if (state.feedBusy || !me) return;
@@ -2168,8 +2174,7 @@
       return sb.from('social_posts').insert({
         author_id: me.id,
         text: text,
-        image_url: imageUrl,
-        video_url: videoUrl
+        image_url: imageUrl || videoUrl || null
       }).select('id').single();
     }).then(function (res) {
       state.composeBusy = false;
@@ -2497,7 +2502,7 @@
   function toggleRepost(originalId) {
     if (!me || !originalId) return;
     closeSheet();
-    var postFields = 'id, author_id, text, image_url, video_url, repost_of';
+    var postFields = 'id, author_id, text, image_url, repost_of';
     sb.from('social_posts')
       .select(postFields)
       .eq('id', originalId)
@@ -2537,7 +2542,6 @@
                 author_id: me.id,
                 text: orig.text || '',
                 image_url: orig.image_url || null,
-                video_url: orig.video_url || null,
                 repost_of: realId,
                 repost_author_id: orig.author_id
               })
@@ -2725,7 +2729,7 @@
               kindLabel = 'Запись';
               var p = posts[r.target_id];
               target = p
-                ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: p.text || (p.video_url ? '[видео]' : (p.image_url ? '[фото]' : '[без текста]')) }
+                ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: p.text || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : '[без текста]')) }
                 : { exists: false, text: 'Запись уже удалена' };
             } else if (r.target_kind === 'comment') {
               kindLabel = 'Комментарий';
@@ -2770,7 +2774,7 @@
     state.admin.busy = true;
     if (state.view === 'admin') render();
     sb.from('social_posts')
-      .select('id, text, image_url, video_url, repost_of, created_at, author_id, social_profiles!social_posts_author_id_fkey(nick, name)')
+      .select('id, text, image_url, repost_of, created_at, author_id, social_profiles!social_posts_author_id_fkey(nick, name)')
       .order('created_at', { ascending: false })
       .limit(50)
       .then(function (res) {
@@ -2900,7 +2904,7 @@
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var prof = p.social_profiles || {};
-      var text = p.text || (p.video_url ? '[видео]' : (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]')));
+      var text = p.text || (isVideoUrl(p.image_url) ? '[видео]' : (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]')));
       html += '<div class="card admin-row">' +
         '<div class="admin-row-head">' +
           '<span class="admin-row-name">' + esc(prof.name || prof.nick || 'Автор') + ' <span class="post-nick">@' + esc(prof.nick || '') + '</span></span>' +
