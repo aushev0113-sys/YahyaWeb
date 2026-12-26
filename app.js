@@ -172,6 +172,34 @@
     }
   ];
 
+  var FEATURED_AYATS = [
+    {
+      key: 'ayat:78:8',
+      sura: 78,
+      ayah: 8,
+      arabic: 'وَخَلَقْنَاكُمْ أَزْوَاجًا',
+      transcription: 'Ва халякнакум азваджа',
+      translation: 'И создали Мы вас парами.',
+      source: 'Коран, 78:8 · сура «Ан-Наба»'
+    },
+    {
+      key: 'ayat:2:183',
+      sura: 2,
+      ayah: 183,
+      arabic: 'يَا أَيُّهَا الَّذِينَ آمَنُوا كُتِبَ عَلَيْكُمُ الصِّيَامُ كَمَا كُتِبَ عَلَى الَّذِينَ مِنْ قَبْلِكُمْ لَعَلَّكُمْ تَتَّقُونَ',
+      transcription: 'Йа айюхал-лязина аману кутиба ‘аляйкумус-сыям, кама кутиба ‘аляль-лязина мин кабликум, ля‘аллякум таттакун.',
+      translation: 'О те, которые уверовали! Вам предписан пост, подобно тому, как он был предписан тем, кто был до вас, — быть может, вы устережётесь.',
+      source: 'Коран, 2:183 · сура «Аль-Бакара» (Корова)'
+    }
+  ];
+
+  function findFeaturedAyat(key) {
+    for (var i = 0; i < FEATURED_AYATS.length; i++) {
+      if (FEATURED_AYATS[i].key === key) return FEATURED_AYATS[i];
+    }
+    return null;
+  }
+
   var ICONS = {
     share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
@@ -895,9 +923,13 @@
       return;
     }
     stopAudio();
-    if (key === 'ayat:78:8') {
-      playAudioQueue(key, ['https://everyayah.com/data/Alafasy_128kbps/078008.mp3'], function () {
-        speakText(key, 'И создали Мы вас парами.');
+    if (key.indexOf('ayat:') === 0) {
+      var featured = findFeaturedAyat(key);
+      if (!featured) return;
+      var ayatUrl = 'https://everyayah.com/data/Alafasy_128kbps/' +
+        ('00' + featured.sura).slice(-3) + ('00' + featured.ayah).slice(-3) + '.mp3';
+      playAudioQueue(key, [ayatUrl], function () {
+        speakText(key, featured.translation);
       });
       return;
     }
@@ -1842,21 +1874,17 @@
     if (!list) return;
     var favs = getDuaFavs();
     var query = norm(state.duaQuery);
-    var featuredAyat = {
-      arabic: 'وَخَلَقْنَاكُمْ أَزْوَاجًا',
-      transcription: 'Ва халякнакум азваджа',
-      translation: 'И создали Мы вас парами.',
-      source: 'Коран, 78:8 · сура «Ан-Наба»'
-    };
     var featured = '';
-    var ayatHaystack = norm([
-      featuredAyat.arabic,
-      featuredAyat.transcription,
-      featuredAyat.translation,
-      featuredAyat.source
-    ].join(' '));
-    if (!state.duaFavOnly && (!query || ayatHaystack.indexOf(query) !== -1)) {
-      featured =
+    for (var fa = 0; fa < FEATURED_AYATS.length; fa++) {
+      var featuredAyat = FEATURED_AYATS[fa];
+      var ayatHaystack = norm([
+        featuredAyat.arabic,
+        featuredAyat.transcription,
+        featuredAyat.translation,
+        featuredAyat.source
+      ].join(' '));
+      if (state.duaFavOnly || (query && ayatHaystack.indexOf(query) === -1)) continue;
+      featured +=
         '<div class="card ayat-card">' +
           '<p class="eyebrow">Аят из Корана</p>' +
           '<p class="ayat-arabic">' + esc(featuredAyat.arabic) + '</p>' +
@@ -1864,8 +1892,8 @@
           '<p class="ayat-translation">' + esc(featuredAyat.translation) + '</p>' +
           '<p class="card-source">' + esc(featuredAyat.source) + '</p>' +
           '<div class="card-actions">' +
-            '<button type="button" class="btn small gold" data-listen="ayat:78:8">' + ICONS.play + '<span>Слушать</span></button>' +
-            '<button type="button" class="btn small" data-dua-ayat-share="1">' + ICONS.story + '<span>Поделиться</span></button>' +
+            '<button type="button" class="btn small gold" data-listen="' + esc(featuredAyat.key) + '">' + ICONS.play + '<span>Слушать</span></button>' +
+            '<button type="button" class="btn small" data-dua-ayat-share="' + fa + '">' + ICONS.story + '<span>Поделиться</span></button>' +
           '</div>' +
         '</div>';
     }
@@ -1895,10 +1923,12 @@
     list.innerHTML = featured + html;
     bindListenButtons(list);
     bindDuaToggles(list, renderDuaList);
-    var ayatShare = list.querySelector('[data-dua-ayat-share]');
-    if (ayatShare) {
-      ayatShare.addEventListener('click', function () {
-        shareStory('dua', featuredAyat);
+    var ayatShares = list.querySelectorAll('[data-dua-ayat-share]');
+    for (var ash = 0; ash < ayatShares.length; ash++) {
+      ayatShares[ash].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-dua-ayat-share'));
+        var ayat = FEATURED_AYATS[index];
+        if (ayat) shareStory('dua', ayat);
       });
     }
     var shareButtons = list.querySelectorAll('[data-dua-share]');
@@ -2589,7 +2619,7 @@
       'Азан в момент намаза и прослушивание азана',
       'Хадисы дня и избранное',
       'Дуа из Корана и сунны с транскрипцией',
-      'Аят 78:8 и прослушивание дуа и аятов',
+      'Аяты 78:8 и 2:183 и прослушивание дуа и аятов',
       'Тасбих со счётчиком',
       'Азкары утра и вечера со счётчиком',
       'Кибла: компас и мечети рядом',
@@ -2599,6 +2629,7 @@
       'Спонсоры и помощь Безликим'
     ];
     var aboutChanges = [
+      'Аят 2:183 «Аль-Бакара» в разделе «Дуа» с озвучкой',
       'Азкары утра и вечера со счётчиком и напоминанием',
       'Фирменные цвета иконок Instagram и WhatsApp',
       'Аят 78:8 в разделе «Дуа» с озвучкой',
