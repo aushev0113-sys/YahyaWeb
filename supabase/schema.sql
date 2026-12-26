@@ -8,7 +8,7 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.social_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
-  nick text not null check (char_length(nick) between 3 and 24 and nick = btrim(nick) and nick !~ '\s'),
+  nick text not null check (char_length(nick) between 1 and 24 and nick = btrim(nick) and nick !~ '\s'),
   name text not null default '' check (char_length(name) <= 60),
   gender text not null check (gender in ('m', 'f')),
   bio text not null default '' check (char_length(bio) <= 400),
@@ -16,8 +16,15 @@ create table if not exists public.social_profiles (
   avatar_url text,
   visibility text not null default 'all' check (visibility in ('all', 'men', 'women', 'followers')),
   dm_policy text not null default 'all' check (dm_policy in ('all', 'same', 'followers', 'none')),
+  is_admin boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- Обновление уже созданной таблицы: ник от 1 символа и признак администратора.
+alter table public.social_profiles add column if not exists is_admin boolean not null default false;
+alter table public.social_profiles drop constraint if exists social_profiles_nick_check;
+alter table public.social_profiles add constraint social_profiles_nick_check
+  check (char_length(nick) between 1 and 24 and nick = btrim(nick) and nick !~ '\s');
 
 create unique index if not exists social_profiles_nick_key on public.social_profiles (lower(nick));
 
@@ -127,6 +134,11 @@ language sql stable security definer set search_path = public as $$
   select gender from public.social_profiles where id = uid;
 $$;
 
+create or replace function public.social_is_admin(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_admin from public.social_profiles where id = uid), false);
+$$;
+
 -- Видит ли viewer записи автора author (с учётом настроек видимости и блокировок).
 create or replace function public.social_can_view_author(viewer uuid, author uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -135,6 +147,7 @@ language sql stable security definer set search_path = public as $$
     where p.id = author
       and (
         p.id = viewer
+        or public.social_is_admin(viewer)
         or (
           viewer is not null
           and not public.social_blocked(viewer, author)
@@ -184,7 +197,8 @@ create or replace function public.social_in_conversation(conv uuid) returns bool
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.social_conversations c
-    where c.id = conv and (c.user_a = auth.uid() or c.user_b = auth.uid())
+    where c.id = conv
+      and (c.user_a = auth.uid() or c.user_b = auth.uid() or public.social_is_admin(auth.uid()))
   );
 $$;
 
@@ -214,11 +228,13 @@ $$;
 -- ─── Триггеры ───────────────────────────────────────────────────────────────
 
 -- Профиль создаётся сразу при регистрации из данных анкеты (метаданных пользователя).
+-- Первый зарегистрированный аккаунт становится администратором.
 create or replace function public.social_handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   v_nick text;
   v_gender text;
+  v_admin boolean;
 begin
   v_nick := btrim(coalesce(new.raw_user_meta_data ->> 'nick', ''));
   if v_nick = '' then
@@ -228,12 +244,14 @@ begin
   if v_gender not in ('m', 'f') then
     v_gender := 'm';
   end if;
-  insert into public.social_profiles (id, nick, name, gender)
+  v_admin := not exists (select 1 from public.social_profiles);
+  insert into public.social_profiles (id, nick, name, gender, is_admin)
   values (
     new.id,
     v_nick,
     left(coalesce(new.raw_user_meta_data ->> 'name', ''), 60),
-    v_gender
+    v_gender,
+    v_admin
   )
   on conflict (id) do nothing;
   return new;
@@ -310,7 +328,7 @@ alter table public.social_messages enable row level security;
 drop policy if exists social_profiles_select on public.social_profiles;
 create policy social_profiles_select on public.social_profiles
   for select to authenticated
-  using (auth.uid() = id or not public.social_blocked_by(id, auth.uid()));
+  using (auth.uid() = id or public.social_is_admin(auth.uid()) or not public.social_blocked_by(id, auth.uid()));
 
 drop policy if exists social_profiles_insert on public.social_profiles;
 create policy social_profiles_insert on public.social_profiles
@@ -320,8 +338,8 @@ create policy social_profiles_insert on public.social_profiles
 drop policy if exists social_profiles_update on public.social_profiles;
 create policy social_profiles_update on public.social_profiles
   for update to authenticated
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  using (auth.uid() = id or public.social_is_admin(auth.uid()))
+  with check (auth.uid() = id or public.social_is_admin(auth.uid()));
 
 -- Записи: видны по настройке видимости автора.
 drop policy if exists social_posts_select on public.social_posts;
@@ -343,7 +361,7 @@ create policy social_posts_update on public.social_posts
 drop policy if exists social_posts_delete on public.social_posts;
 create policy social_posts_delete on public.social_posts
   for delete to authenticated
-  using (author_id = auth.uid());
+  using (author_id = auth.uid() or public.social_is_admin(auth.uid()));
 
 -- Лайки
 drop policy if exists social_likes_select on public.social_likes;
@@ -359,7 +377,7 @@ create policy social_likes_insert on public.social_likes
 drop policy if exists social_likes_delete on public.social_likes;
 create policy social_likes_delete on public.social_likes
   for delete to authenticated
-  using (user_id = auth.uid());
+  using (user_id = auth.uid() or public.social_is_admin(auth.uid()));
 
 -- Комментарии
 drop policy if exists social_comments_select on public.social_comments;
@@ -375,7 +393,7 @@ create policy social_comments_insert on public.social_comments
 drop policy if exists social_comments_delete on public.social_comments;
 create policy social_comments_delete on public.social_comments
   for delete to authenticated
-  using (author_id = auth.uid() or public.social_post_author_id(post_id) = auth.uid());
+  using (author_id = auth.uid() or public.social_post_author_id(post_id) = auth.uid() or public.social_is_admin(auth.uid()));
 
 -- Подписки
 drop policy if exists social_follows_select on public.social_follows;
@@ -418,7 +436,12 @@ create policy social_reports_insert on public.social_reports
 drop policy if exists social_reports_select on public.social_reports;
 create policy social_reports_select on public.social_reports
   for select to authenticated
-  using (reporter_id = auth.uid());
+  using (reporter_id = auth.uid() or public.social_is_admin(auth.uid()));
+
+drop policy if exists social_reports_delete on public.social_reports;
+create policy social_reports_delete on public.social_reports
+  for delete to authenticated
+  using (reporter_id = auth.uid() or public.social_is_admin(auth.uid()));
 
 -- Переписки
 drop policy if exists social_conversations_select on public.social_conversations;
@@ -457,12 +480,18 @@ create policy social_messages_update on public.social_messages
   using (public.social_in_conversation(conversation_id))
   with check (public.social_in_conversation(conversation_id));
 
+drop policy if exists social_messages_delete on public.social_messages;
+create policy social_messages_delete on public.social_messages
+  for delete to authenticated
+  using (sender_id = auth.uid() or public.social_is_admin(auth.uid()));
+
 -- ─── Права на функции ───────────────────────────────────────────────────────
 
 revoke all on function public.social_blocked(uuid, uuid) from public;
 revoke all on function public.social_blocked_by(uuid, uuid) from public;
 revoke all on function public.social_follows(uuid, uuid) from public;
 revoke all on function public.social_gender(uuid) from public;
+revoke all on function public.social_is_admin(uuid) from public;
 revoke all on function public.social_can_view_author(uuid, uuid) from public;
 revoke all on function public.social_can_view_post(uuid) from public;
 revoke all on function public.social_post_author_id(uuid) from public;
@@ -475,6 +504,7 @@ grant execute on function public.social_blocked(uuid, uuid) to authenticated;
 grant execute on function public.social_blocked_by(uuid, uuid) to authenticated;
 grant execute on function public.social_follows(uuid, uuid) to authenticated;
 grant execute on function public.social_gender(uuid) to authenticated;
+grant execute on function public.social_is_admin(uuid) to authenticated;
 grant execute on function public.social_can_view_author(uuid, uuid) to authenticated;
 grant execute on function public.social_can_view_post(uuid) to authenticated;
 grant execute on function public.social_post_author_id(uuid) to authenticated;

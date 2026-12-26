@@ -746,3 +746,80 @@ a.icon-btn {
   text-align: center;
   padding: 8px 4px;
 }
+
+/* Админ-панель */
+.pill-admin {
+  background: rgba(55, 163, 118, 0.16);
+  border-color: rgba(55, 163, 118, 0.45);
+  color: #8ce3ba;
+}
+
+.admin-tabs {
+  display: flex;
+  width: 100%;
+}
+
+.admin-tabs button {
+  flex: 1 1 auto;
+  padding: 8px 8px;
+  font-size: 12.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.admin-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+}
+
+.admin-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-row-name {
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.admin-row-time {
+  font-size: 11.5px;
+  color: var(--muted);
+  flex: none;
+}
+
+.admin-row-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: rgba(244, 241, 234, 0.88);
+}
+
+.admin-row-image {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+
+.admin-person {
+  flex-direction: row;
+  align-items: center;
+}
+
+.admin-person-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-person-actions {
+  flex: none;
+}

@@ -63,7 +63,8 @@
     userPosts: [],
     userPostsBusy: false,
     userPostsLoaded: false,
-    pickTarget: null
+    pickTarget: null,
+    admin: { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] }
   };
 
   // MARK: - Helpers
@@ -287,8 +288,8 @@
     }
     var nick = val('authNick').trim();
     var name = val('authName').trim();
-    if (!/^[A-Za-z0-9_.]{3,24}$/.test(nick)) {
-      showAuthError('Ник: 3–24 символа, латиница, цифры, _ и .');
+    if (!/^[A-Za-z0-9_.]{1,24}$/.test(nick)) {
+      showAuthError('Ник: 1–24 символа, латиница, цифры, _ и .');
       return;
     }
     if (password.length < 6) {
@@ -481,6 +482,7 @@
     state.composeImage = null;
     state.composeBusy = false;
     state.prevView = 'feed';
+    state.admin = { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] };
     render();
   }
 
@@ -505,7 +507,7 @@
     if (state.view === 'feed') activeTab = 'feed';
     else if (state.view === 'people') activeTab = 'people';
     else if (state.view === 'chats' || state.view === 'chat') activeTab = 'chats';
-    else if (state.view === 'profile') activeTab = 'profile';
+    else if (state.view === 'profile' || state.view === 'admin') activeTab = 'profile';
     var tabs = document.querySelectorAll('#socialTabbar .tab');
     for (var i = 0; i < tabs.length; i++) {
       tabs[i].classList.toggle('active', tabs[i].getAttribute('data-soc-tab') === activeTab);
@@ -525,6 +527,7 @@
     if (state.view === 'chat') { renderChat(root); return; }
     if (state.view === 'profile') { renderProfile(root); return; }
     if (state.view === 'user') { renderUser(root); return; }
+    if (state.view === 'admin') { renderAdmin(root); return; }
     renderFeed(root);
   }
 
@@ -646,7 +649,7 @@
           '<div class="comment-head">' +
             '<span class="comment-name">' + esc(c.author.name || c.author.nick) + '</span>' +
             '<span class="comment-time">' + esc(timeAgo(c.createdAt)) + '</span>' +
-            ((c.authorId === me.id || mine)
+            ((c.authorId === me.id || mine || me.is_admin)
               ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(post.id) + '">Убрать</button>'
               : '') +
           '</div>' +
@@ -758,6 +761,7 @@
             '<div class="profile-pills">' +
               '<span class="pill">' + esc(genderLabel(me.gender)) + '</span>' +
               (me.city ? '<span class="pill">' + esc(me.city) + '</span>' : '') +
+              (me.is_admin ? '<span class="pill pill-admin">Администратор</span>' : '') +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -783,6 +787,7 @@
       '<div class="card">' +
         '<p class="eyebrow">Ещё</p>' +
         '<div class="settings-group">' +
+          (me.is_admin ? '<button type="button" class="settings-row" data-act="admin"><span>Админ-панель</span><span class="value">›</span></button>' : '') +
           '<button type="button" class="settings-row" data-act="rules"><span>Правила сообщества</span><span class="value">›</span></button>' +
           (blockedCount ? '<button type="button" class="settings-row" data-act="blocked-list"><span>Заблокированные</span><span class="value">' + blockedCount + ' ›</span></button>' : '') +
           '<button type="button" class="settings-row" data-act="logout"><span>Выйти</span><span class="value">›</span></button>' +
@@ -866,6 +871,7 @@
             '<div class="profile-pills">' +
               '<span class="pill">' + esc(genderLabel(u.gender)) + '</span>' +
               (u.city ? '<span class="pill">' + esc(u.city) + '</span>' : '') +
+              (u.is_admin ? '<span class="pill pill-admin">Администратор</span>' : '') +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -1588,7 +1594,7 @@
     state.userPostsBusy = false;
     render();
     sb.from('social_profiles')
-      .select('id, nick, name, gender, city, bio, avatar_url, visibility, dm_policy, created_at')
+      .select('id, nick, name, gender, city, bio, avatar_url, visibility, dm_policy, is_admin, created_at')
       .eq('id', userId)
       .maybeSingle()
       .then(function (res) {
@@ -1716,9 +1722,9 @@
   function postMenu(postId) {
     var post = getPost(postId);
     if (!post) return;
-    var mine = post.authorId === me.id;
+    var canDelete = post.authorId === me.id || me.is_admin;
     var html = '';
-    if (mine) {
+    if (canDelete) {
       html += '<button type="button" class="settings-row" data-act="delete-post" data-id="' + esc(postId) + '"><span>Удалить запись</span><span class="value">›</span></button>';
     }
     html += '<button type="button" class="settings-row" data-act="report-post" data-id="' + esc(postId) + '"><span>Пожаловаться</span><span class="value">›</span></button>' +
@@ -1745,6 +1751,380 @@
     }).then(function (res) {
       if (res.error) { toast('Не удалось отправить жалобу'); return; }
       toast('Жалоба отправлена. Спасибо!');
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  // MARK: - Admin panel
+
+  function previewText(text, max) {
+    var s = String(text || '');
+    if (s.length <= max) return s;
+    return s.slice(0, max) + '…';
+  }
+
+  function openAdmin() {
+    if (!me || !me.is_admin) return;
+    closeSheet();
+    state.view = 'admin';
+    state.admin.section = 'reports';
+    state.admin.loaded = {};
+    state.admin.busy = false;
+    render();
+  }
+
+  function reloadAdmin() {
+    state.admin.loaded = {};
+    state.admin.busy = false;
+    if (state.view === 'admin') render();
+  }
+
+  function loadAdminSection(section) {
+    if (!me || !me.is_admin) return;
+    if (section === 'reports') { loadAdminReports(); return; }
+    if (section === 'posts') { loadAdminPosts(); return; }
+    if (section === 'people') { loadAdminPeople(); return; }
+    if (section === 'messages') { loadAdminMessages(); return; }
+  }
+
+  function loadAdminReports() {
+    state.admin.busy = true;
+    if (state.view === 'admin') render();
+    sb.from('social_reports')
+      .select('id, reporter_id, target_kind, target_id, reason, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(function (res) {
+        if (res.error) {
+          state.admin.busy = false;
+          state.admin.loaded.reports = true;
+          toast('Не удалось загрузить жалобы');
+          if (state.view === 'admin') render();
+          return;
+        }
+        var reports = res.data || [];
+        var postIds = [];
+        var commentIds = [];
+        var profileIds = [];
+        var reporterIds = [];
+        reports.forEach(function (r) {
+          if (reporterIds.indexOf(r.reporter_id) === -1) reporterIds.push(r.reporter_id);
+          if (r.target_kind === 'post' && postIds.indexOf(r.target_id) === -1) postIds.push(r.target_id);
+          else if (r.target_kind === 'comment' && commentIds.indexOf(r.target_id) === -1) commentIds.push(r.target_id);
+          else if (r.target_kind === 'profile' && profileIds.indexOf(r.target_id) === -1) profileIds.push(r.target_id);
+        });
+        var allProfileIds = reporterIds.concat(profileIds).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var qPosts = postIds.length
+          ? sb.from('social_posts').select('id, text, image_url, author_id, social_profiles!social_posts_author_id_fkey(nick, name)').in('id', postIds)
+          : Promise.resolve({ data: [] });
+        var qComments = commentIds.length
+          ? sb.from('social_comments').select('id, text, author_id, social_profiles!social_comments_author_id_fkey(nick, name)').in('id', commentIds)
+          : Promise.resolve({ data: [] });
+        var qProfiles = allProfileIds.length
+          ? sb.from('social_profiles').select('id, nick, name').in('id', allProfileIds)
+          : Promise.resolve({ data: [] });
+        return Promise.all([qPosts, qComments, qProfiles]).then(function (out) {
+          var posts = {};
+          var comments = {};
+          var profs = {};
+          (out[0].data || []).forEach(function (p) { posts[p.id] = p; });
+          (out[1].data || []).forEach(function (c) { comments[c.id] = c; });
+          (out[2].data || []).forEach(function (p) { profs[p.id] = p; });
+          state.admin.reports = reports.map(function (r) {
+            var rep = profs[r.reporter_id] || {};
+            var target = null;
+            var kindLabel = 'Контент';
+            if (r.target_kind === 'post') {
+              kindLabel = 'Запись';
+              var p = posts[r.target_id];
+              target = p
+                ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: p.text || (p.image_url ? '[фото]' : '[без текста]') }
+                : { exists: false, text: 'Запись уже удалена' };
+            } else if (r.target_kind === 'comment') {
+              kindLabel = 'Комментарий';
+              var c = comments[r.target_id];
+              target = c
+                ? { exists: true, authorId: c.author_id, authorName: (c.social_profiles || {}).name || (c.social_profiles || {}).nick || 'Автор', text: c.text }
+                : { exists: false, text: 'Комментарий уже удалён' };
+            } else if (r.target_kind === 'profile') {
+              kindLabel = 'Профиль';
+              var pr = profs[r.target_id];
+              target = pr
+                ? { exists: true, authorId: pr.id, authorName: pr.name || pr.nick, text: '@' + pr.nick }
+                : { exists: false, text: 'Профиль не найден' };
+            } else {
+              kindLabel = 'Сообщение';
+              target = { exists: false, text: 'Сообщение' };
+            }
+            return {
+              id: r.id,
+              kind: r.target_kind,
+              kindLabel: kindLabel,
+              targetId: r.target_id,
+              reason: r.reason,
+              createdAt: r.created_at,
+              reporterName: rep.name || rep.nick || 'Пользователь',
+              target: target
+            };
+          });
+          state.admin.busy = false;
+          state.admin.loaded.reports = true;
+          if (state.view === 'admin') render();
+        });
+      }).catch(function () {
+        state.admin.busy = false;
+        state.admin.loaded.reports = true;
+        toast('Нет связи с сервером');
+        if (state.view === 'admin') render();
+      });
+  }
+
+  function loadAdminPosts() {
+    state.admin.busy = true;
+    if (state.view === 'admin') render();
+    sb.from('social_posts')
+      .select('id, text, image_url, created_at, author_id, social_profiles!social_posts_author_id_fkey(nick, name)')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(function (res) {
+        state.admin.busy = false;
+        state.admin.loaded.posts = true;
+        if (res.error) { toast('Не удалось загрузить записи'); if (state.view === 'admin') render(); return; }
+        state.admin.posts = res.data || [];
+        if (state.view === 'admin') render();
+      }).catch(function () {
+        state.admin.busy = false;
+        state.admin.loaded.posts = true;
+        if (state.view === 'admin') render();
+      });
+  }
+
+  function loadAdminPeople() {
+    state.admin.busy = true;
+    if (state.view === 'admin') render();
+    sb.from('social_profiles')
+      .select('id, nick, name, gender, city, avatar_url, is_admin, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(function (res) {
+        state.admin.busy = false;
+        state.admin.loaded.people = true;
+        if (res.error) { toast('Не удалось загрузить пользователей'); if (state.view === 'admin') render(); return; }
+        state.admin.people = res.data || [];
+        if (state.view === 'admin') render();
+      }).catch(function () {
+        state.admin.busy = false;
+        state.admin.loaded.people = true;
+        if (state.view === 'admin') render();
+      });
+  }
+
+  function loadAdminMessages() {
+    state.admin.busy = true;
+    if (state.view === 'admin') render();
+    sb.from('social_messages')
+      .select('id, conversation_id, sender_id, text, created_at, social_profiles!social_messages_sender_id_fkey(nick, name)')
+      .order('created_at', { ascending: false })
+      .limit(100)
+      .then(function (res) {
+        state.admin.busy = false;
+        state.admin.loaded.messages = true;
+        if (res.error) { toast('Не удалось загрузить сообщения'); if (state.view === 'admin') render(); return; }
+        state.admin.messages = res.data || [];
+        if (state.view === 'admin') render();
+      }).catch(function () {
+        state.admin.busy = false;
+        state.admin.loaded.messages = true;
+        if (state.view === 'admin') render();
+      });
+  }
+
+  function renderAdmin(root) {
+    if (!me.is_admin) {
+      state.view = 'profile';
+      renderProfile(root);
+      return;
+    }
+    var section = state.admin.section || 'reports';
+    var tabs = [
+      { id: 'reports', t: 'Жалобы' },
+      { id: 'posts', t: 'Записи' },
+      { id: 'people', t: 'Люди' },
+      { id: 'messages', t: 'Сообщения' }
+    ];
+    var seg = '<div class="segmented admin-tabs">';
+    for (var i = 0; i < tabs.length; i++) {
+      seg += '<button type="button" data-act="admin-section" data-v="' + tabs[i].id + '" class="' + (section === tabs[i].id ? 'active' : '') + '">' + tabs[i].t + '</button>';
+    }
+    seg += '</div>';
+    var body = '';
+    if (state.admin.busy && !state.admin.loaded[section]) {
+      body = '<div class="social-center"><div class="progress-spinner"></div></div>';
+    } else if (section === 'reports') {
+      body = adminReportsHtml();
+    } else if (section === 'posts') {
+      body = adminPostsHtml();
+    } else if (section === 'people') {
+      body = adminPeopleHtml();
+    } else if (section === 'messages') {
+      body = adminMessagesHtml();
+    }
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" data-act="admin-back" aria-label="Назад">' + ICON.back + '</button>' +
+        '<h1>Админ-панель</h1>' +
+      '</div>' +
+      seg +
+      '<div class="social-list">' + body + '</div>';
+    if (!state.admin.loaded[section] && !state.admin.busy) loadAdminSection(section);
+  }
+
+  function adminReportsHtml() {
+    var list = state.admin.reports || [];
+    if (!list.length) return '<div class="social-empty"><p class="hint">Жалоб пока нет</p></div>';
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      var t = r.target || {};
+      var actions = '';
+      if (r.kind === 'post' && t.exists) {
+        actions += '<button type="button" class="btn small" data-act="admin-delete-post" data-id="' + esc(r.targetId) + '">Удалить запись</button>';
+      } else if (r.kind === 'comment' && t.exists) {
+        actions += '<button type="button" class="btn small" data-act="admin-delete-comment" data-id="' + esc(r.targetId) + '">Удалить комментарий</button>';
+      }
+      if (t.exists && t.authorId) {
+        actions += '<button type="button" class="btn small" data-act="open-user" data-id="' + esc(t.authorId) + '">Профиль</button>';
+      }
+      actions += '<button type="button" class="btn small" data-act="admin-dismiss-report" data-id="' + esc(r.id) + '">Убрать жалобу</button>';
+      html += '<div class="card admin-row">' +
+        '<div class="admin-row-head">' +
+          '<span class="pill">' + esc(r.kindLabel) + '</span>' +
+          '<span class="admin-row-time">' + esc(timeAgo(r.createdAt)) + '</span>' +
+        '</div>' +
+        '<p class="admin-row-title">' + esc(t.exists ? (t.authorName + ': ' + previewText(t.text, 220)) : (t.text || '')) + '</p>' +
+        '<p class="hint" style="padding:0">Жалоба от ' + esc(r.reporterName) + ' · ' + esc(r.reason || 'без причины') + '</p>' +
+        '<div class="card-actions">' + actions + '</div>' +
+      '</div>';
+    }
+    return html;
+  }
+
+  function adminPostsHtml() {
+    var list = state.admin.posts || [];
+    if (!list.length) return '<div class="social-empty"><p class="hint">Записей нет</p></div>';
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      var prof = p.social_profiles || {};
+      var text = p.text || (p.image_url ? '[фото]' : '[без текста]');
+      html += '<div class="card admin-row">' +
+        '<div class="admin-row-head">' +
+          '<span class="admin-row-name">' + esc(prof.name || prof.nick || 'Автор') + ' <span class="post-nick">@' + esc(prof.nick || '') + '</span></span>' +
+          '<span class="admin-row-time">' + esc(timeAgo(p.created_at)) + '</span>' +
+        '</div>' +
+        (p.image_url ? '<img class="admin-row-image" src="' + esc(p.image_url) + '" alt="Фото" loading="lazy">' : '') +
+        '<p class="admin-row-title">' + esc(previewText(text, 240)) + '</p>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small" data-act="admin-delete-post" data-id="' + esc(p.id) + '">Удалить</button>' +
+          '<button type="button" class="btn small" data-act="open-user" data-id="' + esc(p.author_id) + '">Профиль</button>' +
+        '</div>' +
+      '</div>';
+    }
+    return html;
+  }
+
+  function adminPeopleHtml() {
+    var list = state.admin.people || [];
+    if (!list.length) return '<div class="social-empty"><p class="hint">Пользователей нет</p></div>';
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      html += '<div class="card admin-row admin-person">' +
+        avatarHtml(p, 'sm') +
+        '<div class="admin-person-text">' +
+          '<div class="admin-row-name">' + esc(p.name || p.nick) + (p.is_admin ? ' <span class="pill pill-admin">Админ</span>' : '') + '</div>' +
+          '<div class="person-sub">@' + esc(p.nick) + ' · ' + esc(genderLabel(p.gender)) + (p.city ? ' · ' + esc(p.city) : '') + '</div>' +
+        '</div>' +
+        '<div class="admin-person-actions">' +
+          '<button type="button" class="btn small" data-act="admin-toggle-admin" data-id="' + esc(p.id) + '">' + (p.is_admin ? 'Снять' : 'Админ') + '</button>' +
+        '</div>' +
+      '</div>';
+    }
+    return html;
+  }
+
+  function adminMessagesHtml() {
+    var list = state.admin.messages || [];
+    if (!list.length) return '<div class="social-empty"><p class="hint">Сообщений нет</p></div>';
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      var prof = m.social_profiles || {};
+      html += '<div class="card admin-row">' +
+        '<div class="admin-row-head">' +
+          '<span class="admin-row-name">' + esc(prof.name || prof.nick || 'Пользователь') + '</span>' +
+          '<span class="admin-row-time">' + esc(timeAgo(m.created_at)) + '</span>' +
+        '</div>' +
+        '<p class="admin-row-title">' + esc(previewText(m.text, 240)) + '</p>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small" data-act="admin-delete-message" data-id="' + esc(m.id) + '">Удалить</button>' +
+        '</div>' +
+      '</div>';
+    }
+    return html;
+  }
+
+  function adminDeletePost(postId) {
+    sb.from('social_posts').delete().eq('id', postId).then(function (res) {
+      if (res.error) { toast('Не удалось удалить запись'); return; }
+      removePost(postId);
+      toast('Запись удалена');
+      reloadAdmin();
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function adminDeleteComment(commentId) {
+    sb.from('social_comments').delete().eq('id', commentId).then(function (res) {
+      if (res.error) { toast('Не удалось удалить комментарий'); return; }
+      Object.keys(state.comments).forEach(function (pid) {
+        var arr = state.comments[pid] || [];
+        var next = arr.filter(function (c) { return c.id !== commentId; });
+        if (next.length !== arr.length) {
+          state.comments[pid] = next;
+          eachPost(pid, function (p) { p.commentsCount = next.length; });
+        }
+      });
+      toast('Комментарий удалён');
+      reloadAdmin();
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function adminDeleteMessage(messageId) {
+    sb.from('social_messages').delete().eq('id', messageId).then(function (res) {
+      if (res.error) { toast('Не удалось удалить сообщение'); return; }
+      toast('Сообщение удалено');
+      reloadAdmin();
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function adminDismissReport(reportId) {
+    sb.from('social_reports').delete().eq('id', reportId).then(function (res) {
+      if (res.error) { toast('Не удалось убрать жалобу'); return; }
+      toast('Жалоба убрана');
+      reloadAdmin();
+    }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function adminToggleAdmin(userId) {
+    if (userId === me.id) { toast('Нельзя снять права администратора с самого себя'); return; }
+    var person = null;
+    for (var i = 0; i < state.admin.people.length; i++) {
+      if (state.admin.people[i].id === userId) person = state.admin.people[i];
+    }
+    var next = !(person && person.is_admin);
+    sb.from('social_profiles').update({ is_admin: next }).eq('id', userId).then(function (res) {
+      if (res.error) { toast('Не удалось сохранить'); return; }
+      toast(next ? 'Права администратора выданы' : 'Права администратора сняты');
+      reloadAdmin();
     }).catch(function () { toast('Нет связи с сервером'); });
   }
 
@@ -1920,6 +2300,21 @@
     if (act === 'unblock-sheet') { unblockFromSheet(id); return; }
     if (act === 'blocked-list') { openBlockedSheet(); return; }
     if (act === 'rules') { openRules(); return; }
+    if (act === 'admin') { openAdmin(); return; }
+    if (act === 'admin-back') { state.view = 'profile'; state.profilePostsLoaded = false; render(); return; }
+    if (act === 'admin-section') {
+      var sec = el.getAttribute('data-v') || 'reports';
+      state.admin.section = sec;
+      state.admin.loaded[sec] = false;
+      state.admin.busy = false;
+      render();
+      return;
+    }
+    if (act === 'admin-delete-post') { adminDeletePost(id); return; }
+    if (act === 'admin-delete-comment') { adminDeleteComment(id); return; }
+    if (act === 'admin-delete-message') { adminDeleteMessage(id); return; }
+    if (act === 'admin-dismiss-report') { adminDismissReport(id); return; }
+    if (act === 'admin-toggle-admin') { adminToggleAdmin(id); return; }
     if (act === 'open-chat') { openChat(id); return; }
     if (act === 'back-chats') {
       stopChatPolling();
