@@ -13,25 +13,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Report audio segments
+      - name: Install ffmpeg and faster-whisper
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install --quiet faster-whisper
+      - name: Transcribe dua audio
         run: |
           python3 - <<'PY'
-          import subprocess, glob, re, sys
+          from faster_whisper import WhisperModel
+          import glob, sys
+          model = WhisperModel("small", device="cpu", compute_type="int8")
           for f in sorted(glob.glob('assets/duas/*.mp3')):
-              dur = float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',f]).decode().strip())
-              out = subprocess.run(['ffmpeg','-hide_banner','-nostats','-i',f,'-af','silencedetect=noise=-30dB:d=0.25','-f','null','-'], capture_output=True, text=True).stderr
-              starts = [float(x) for x in re.findall(r'silence_start: ([0-9.]+)', out)]
-              ends = [float(x) for x in re.findall(r'silence_end: ([0-9.]+)', out)]
-              segs, cur = [], 0.0
-              for i, s in enumerate(starts):
-                  e = ends[i] if i < len(ends) else dur
-                  if s > cur + 0.2:
-                      segs.append((cur, s))
-                  cur = max(cur, e)
-              if dur > cur + 0.2:
-                  segs.append((cur, dur))
-              print(f"{f.split('/')[-1]} dur={dur:.2f} segs=" + ",".join(f"{e-s:.2f}" for s, e in segs))
+              segments, info = model.transcribe(f, language="ar", beam_size=1)
+              text = " ".join(s.text.strip() for s in segments)
+              print(f"=== {f.split('/')[-1]} dur={info.duration:.1f} :: {text}")
           sys.exit(1)
           PY
