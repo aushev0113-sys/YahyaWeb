@@ -800,6 +800,8 @@
       var active = buttons[i].getAttribute('data-listen') === audioState.activeKey;
       var label = buttons[i].querySelector('span');
       if (label) label.textContent = active ? 'Стоп' : 'Слушать';
+      var icon = buttons[i].querySelector('svg');
+      if (icon) icon.outerHTML = active ? ICONS.stop : ICONS.play;
       buttons[i].classList.toggle('active', active);
     }
   }

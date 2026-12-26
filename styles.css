@@ -597,6 +597,12 @@ a.sponsor-detail-value {
   color: var(--gold);
 }
 
+.btn.gold.active {
+  background: var(--panel);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
 .favorite-btn {
   margin-left: auto;
 }
