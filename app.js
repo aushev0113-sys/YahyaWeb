@@ -395,6 +395,14 @@
 
   var WEEKDAYS_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
+  function centerPad(text, width) {
+    var s = String(text);
+    if (s.length >= width) return s;
+    var left = Math.floor((width - s.length) / 2);
+    var right = width - s.length - left;
+    return new Array(left + 1).join(' ') + s + new Array(right + 1).join(' ');
+  }
+
   function monthData(city, year, month) {
     var daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     var days = [];
@@ -1136,16 +1144,26 @@
           list.push({ text: 'РАСПИСАНИЕ НА МЕСЯЦ', font: '700 ' + Math.round(30 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(42 * scale), gap: 0, rtl: false });
           list.push({ text: item.city.name, font: '700 ' + Math.round(52 * scale) + 'px ' + sans, color: '#ffffff', lineHeight: Math.round(68 * scale), gap: Math.round(10 * scale), rtl: false });
           list.push({ text: month.title, font: '500 ' + Math.round(30 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(42 * scale), gap: Math.round(10 * scale), rtl: false });
-          list.push({ text: 'Фаджр · Зухр · Аср · Магриб · Иша', font: '600 ' + Math.round(24 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(36 * scale), gap: Math.round(18 * scale), rtl: false });
+          var widths = [4, 7, 7, 6, 8, 5];
+          var tableFont = '600 ' + Math.round(30 * scale) + 'px Menlo, "SF Mono", "Courier New", monospace';
+          var headLine = centerPad('День', widths[0]);
+          for (var hi = 0; hi < PRAYERS.length; hi++) {
+            headLine += centerPad(PRAYERS[hi].name, widths[hi + 1]);
+          }
+          list.push({ text: headLine, font: tableFont, color: '#e9c375', lineHeight: Math.round(44 * scale), gap: Math.round(18 * scale), rtl: false });
+          list.push({ text: new Array(38).join('─'), font: '400 ' + Math.round(22 * scale) + 'px Menlo, "SF Mono", "Courier New", monospace', color: 'rgba(233,195,117,0.5)', lineHeight: Math.round(24 * scale), gap: Math.round(2 * scale), rtl: false });
           for (var mi = 0; mi < month.days.length; mi++) {
             var md = month.days[mi];
-            var dayLabel = (md.day < 10 ? '0' : '') + md.day;
+            var line = centerPad((md.day < 10 ? '0' : '') + md.day, widths[0]);
+            for (var ti = 0; ti < md.times.length; ti++) {
+              line += centerPad(md.times[ti], widths[ti + 1]);
+            }
             list.push({
-              text: dayLabel + '  ' + md.times.join(' '),
-              font: '600 ' + Math.round(30 * scale) + 'px "SF Mono", Menlo, "Courier New", monospace',
+              text: line,
+              font: tableFont,
               color: '#f4f1ea',
-              lineHeight: Math.round(42 * scale),
-              gap: Math.round(2 * scale),
+              lineHeight: Math.round(44 * scale),
+              gap: 0,
               rtl: false
             });
           }
