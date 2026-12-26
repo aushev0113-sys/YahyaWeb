@@ -1,9 +1,10 @@
-var CACHE_NAME = 'yahya-web-v30';
+var CACHE_NAME = 'yahya-web-v32';
 var PRECACHE = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './vendor/mp4-muxer.js',
   './manifest.webmanifest',
   './assets/logo.png',
   './assets/icon-1024.png',

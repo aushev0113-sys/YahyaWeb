@@ -388,6 +388,32 @@
     'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
   ];
 
+  var MONTHS_NOM = [
+    'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
+  ];
+
+  var WEEKDAYS_RU = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+
+  function monthData(city, year, month) {
+    var daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    var days = [];
+    for (var day = 1; day <= daysInMonth; day++) {
+      var date = new Date(cityTimestamp(city, year, month, day, 12, 0));
+      var timings = readTimingCache(city, date) || localTimings(city, date);
+      var times = [];
+      for (var i = 0; i < PRAYERS.length; i++) {
+        times.push(cityClock(city, timings[PRAYERS[i].key]));
+      }
+      days.push({
+        day: day,
+        weekday: WEEKDAYS_RU[new Date(Date.UTC(year, month - 1, day)).getUTCDay()],
+        times: times
+      });
+    }
+    return { year: year, month: month, title: MONTHS_NOM[month - 1] + ' ' + year, days: days };
+  }
+
   function scheduleShareText(city, items, now) {
     var p = cityParts(city, new Date(now));
     var lines = [];
@@ -1105,6 +1131,24 @@
               rtl: false
             });
           }
+        } else if (kind === 'month') {
+          var month = monthData(item.city, item.year, item.month);
+          list.push({ text: 'РАСПИСАНИЕ НА МЕСЯЦ', font: '700 ' + Math.round(30 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(42 * scale), gap: 0, rtl: false });
+          list.push({ text: item.city.name, font: '700 ' + Math.round(52 * scale) + 'px ' + sans, color: '#ffffff', lineHeight: Math.round(68 * scale), gap: Math.round(10 * scale), rtl: false });
+          list.push({ text: month.title, font: '500 ' + Math.round(30 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(42 * scale), gap: Math.round(10 * scale), rtl: false });
+          list.push({ text: 'Фаджр · Зухр · Аср · Магриб · Иша', font: '600 ' + Math.round(24 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(36 * scale), gap: Math.round(18 * scale), rtl: false });
+          for (var mi = 0; mi < month.days.length; mi++) {
+            var md = month.days[mi];
+            var dayLabel = (md.day < 10 ? '0' : '') + md.day;
+            list.push({
+              text: dayLabel + '  ' + md.times.join(' '),
+              font: '600 ' + Math.round(30 * scale) + 'px "SF Mono", Menlo, "Courier New", monospace',
+              color: '#f4f1ea',
+              lineHeight: Math.round(42 * scale),
+              gap: Math.round(2 * scale),
+              rtl: false
+            });
+          }
         } else {
           var extra = state.extras[item.index];
           if (extra) {
@@ -1186,7 +1230,15 @@
   }
 
   var INSTAGRAM_URL = 'https://instagram.com/yahya.namaz.app';
-  var SHARE_CAPTION = 'Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих\n' + INSTAGRAM_URL;
+  var SHARE_CAPTION = 'Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих\n@yahya.namaz.app · ' + INSTAGRAM_URL;
+
+  function videoShareCaption(item) {
+    var parts = [];
+    if (item && item.translation) parts.push(item.translation);
+    parts.push('Яхья — мусульманский помощник: намаз, кибла, хадисы, дуа и тасбих');
+    parts.push('@yahya.namaz.app · ' + INSTAGRAM_URL);
+    return parts.join('\n\n');
+  }
 
   function storyAudioUrl(item) {
     if (!item) return '';
@@ -1250,8 +1302,8 @@
     }
   }
 
-  function sendStoryVideo(blob) {
-    openVideoPreview(blob);
+  function sendStoryVideo(blob, caption) {
+    openVideoPreview(blob, caption);
   }
 
   function closeVideoPreview() {
@@ -1264,8 +1316,9 @@
     if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
   }
 
-  function openVideoPreview(blob) {
+  function openVideoPreview(blob, caption) {
     closeVideoPreview();
+    var shareCaption = caption || SHARE_CAPTION;
     var url = URL.createObjectURL(blob);
     var overlay = document.createElement('div');
     overlay.className = 'progress-backdrop';
@@ -1293,7 +1346,7 @@
           }
         }
         if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-          navigator.share({ files: [file], text: SHARE_CAPTION }).then(function () {
+          navigator.share({ files: [file], text: shareCaption }).then(function () {
             closeVideoPreview();
           }).catch(function (error) {
             if (error && error.name === 'AbortError') return;
@@ -1338,9 +1391,123 @@
     if (el && el.parentNode) el.parentNode.removeChild(el);
   }
 
+  function supportsWebCodecsVideo() {
+    return typeof VideoEncoder !== 'undefined'
+      && typeof AudioEncoder !== 'undefined'
+      && typeof VideoFrame !== 'undefined'
+      && typeof AudioData !== 'undefined'
+      && typeof window.Mp4Muxer !== 'undefined'
+      && !!window.Mp4Muxer.Muxer
+      && !!window.Mp4Muxer.ArrayBufferTarget;
+  }
+
+  function encodeStoryVideo(canvas, audioBuffer) {
+    return new Promise(function (resolve, reject) {
+      if (!supportsWebCodecsVideo()) {
+        reject(new Error('no-webcodecs'));
+        return;
+      }
+      var width = canvas.width;
+      var height = canvas.height;
+      var fps = 10;
+      var duration = Math.max(1, Math.min(audioBuffer.duration, 45));
+      var frameCount = Math.max(1, Math.ceil(duration * fps));
+      var sampleRate = audioBuffer.sampleRate;
+      var target = new window.Mp4Muxer.ArrayBufferTarget();
+      var muxer = new window.Mp4Muxer.Muxer({
+        target: target,
+        video: { codec: 'avc', width: width, height: height },
+        audio: { codec: 'aac', numberOfChannels: 1, sampleRate: sampleRate },
+        fastStart: 'in-memory'
+      });
+      var failure = null;
+      var videoEncoder = new VideoEncoder({
+        output: function (chunk, meta) {
+          try { muxer.addVideoChunk(chunk, meta); } catch (e) { failure = e; }
+        },
+        error: function (e) { failure = e; }
+      });
+      var audioEncoder = new AudioEncoder({
+        output: function (chunk, meta) {
+          try { muxer.addAudioChunk(chunk, meta); } catch (e) { failure = e; }
+        },
+        error: function (e) { failure = e; }
+      });
+      try {
+        videoEncoder.configure({
+          codec: 'avc1.640028',
+          width: width,
+          height: height,
+          bitrate: 12000000,
+          framerate: fps,
+          latencyMode: 'quality',
+          avc: { format: 'avc' }
+        });
+        audioEncoder.configure({
+          codec: 'mp4a.40.2',
+          sampleRate: sampleRate,
+          numberOfChannels: 1,
+          bitrate: 128000
+        });
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      var pcm = audioBuffer.getChannelData(0);
+      var totalSamples = Math.min(pcm.length, Math.round(duration * sampleRate));
+      var chunkSize = 24000;
+      (async function () {
+        try {
+          for (var offset = 0; offset < totalSamples; offset += chunkSize) {
+            if (failure) throw failure;
+            var size = Math.min(chunkSize, totalSamples - offset);
+            var data = new Float32Array(size);
+            data.set(pcm.subarray(offset, offset + size));
+            var audioData = new AudioData({
+              format: 'f32-planar',
+              sampleRate: sampleRate,
+              numberOfFrames: size,
+              numberOfChannels: 1,
+              timestamp: Math.round(offset * 1000000 / sampleRate),
+              data: data
+            });
+            audioEncoder.encode(audioData);
+            audioData.close();
+          }
+          var keyEvery = fps * 2;
+          for (var i = 0; i < frameCount; i++) {
+            if (failure) throw failure;
+            var frame = new VideoFrame(canvas, {
+              timestamp: Math.round(i * 1000000 / fps),
+              duration: Math.round(1000000 / fps)
+            });
+            videoEncoder.encode(frame, { keyFrame: i === 0 || i % keyEvery === 0 });
+            frame.close();
+            if (videoEncoder.encodeQueueSize > 6) {
+              await new Promise(function (r) { setTimeout(r, 10); });
+            }
+          }
+          await videoEncoder.flush();
+          await audioEncoder.flush();
+          if (failure) throw failure;
+          muxer.finalize();
+          resolve(new Blob([target.buffer], { type: 'video/mp4' }));
+        } catch (e) {
+          try { videoEncoder.close(); } catch (e2) {}
+          try { audioEncoder.close(); } catch (e2) {}
+          reject(e);
+        }
+      })();
+    });
+  }
+
   function recordStoryVideo(canvas, audioUrl, audioCtx, onProgress) {
     return new Promise(function (resolve, reject) {
-      if (!audioUrl || !canvas.captureStream || typeof MediaRecorder === 'undefined') {
+      if (!audioUrl) {
+        reject(new Error('unsupported'));
+        return;
+      }
+      if (!supportsWebCodecsVideo() && (!canvas.captureStream || typeof MediaRecorder === 'undefined')) {
         reject(new Error('unsupported'));
         return;
       }
@@ -1357,67 +1524,84 @@
       }).then(function (audioBuffer) {
         var duration = Math.max(1, Math.min(audioBuffer.duration, 45));
         if (onProgress) onProgress(duration);
-        var stream = canvas.captureStream(30);
-        var destination = ctx.createMediaStreamDestination();
-        var source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-        source.connect(destination);
-        var audioTracks = destination.stream.getAudioTracks();
-        for (var a = 0; a < audioTracks.length; a++) stream.addTrack(audioTracks[a]);
-        var types = [
-          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-          'video/mp4',
-          'video/webm;codecs=vp9,opus',
-          'video/webm;codecs=vp8,opus',
-          'video/webm'
-        ];
-        var mime = '';
-        for (var i = 0; i < types.length; i++) {
-          try {
-            if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
-          } catch (e) {}
+        if (supportsWebCodecsVideo()) {
+          encodeStoryVideo(canvas, audioBuffer).then(function (blob) {
+            try { ctx.close(); } catch (e) {}
+            resolve(blob);
+          }).catch(function () {
+            startRecording(audioBuffer, duration);
+          });
+          return;
         }
-        if (!mime) { reject(new Error('mime')); return; }
-        var recorder = new MediaRecorder(stream, {
-          mimeType: mime,
-          videoBitsPerSecond: 8000000,
-          audioBitsPerSecond: 128000
-        });
-        var chunks = [];
-        var timer = null;
-        var refresh = null;
-        var finish = function (error) {
-          if (timer) clearTimeout(timer);
-          if (refresh) clearInterval(refresh);
-          try { source.stop(); } catch (e) {}
-          var tracks = stream.getTracks();
-          for (var t = 0; t < tracks.length; t++) { try { tracks[t].stop(); } catch (e) {} }
-          try { ctx.close(); } catch (e) {}
-          if (error) { reject(error); return; }
-          resolve(new Blob(chunks, { type: mime.split(';')[0] || 'video/mp4' }));
-        };
-        recorder.ondataavailable = function (event) {
-          if (event.data && event.data.size) chunks.push(event.data);
-        };
-        recorder.onerror = function () { finish(new Error('record')); };
-        recorder.onstop = function () { finish(null); };
-        refresh = setInterval(function () {
-          var c = canvas.getContext('2d');
-          c.fillStyle = 'rgba(233,195,117,0.9)';
-          c.font = '700 30px -apple-system, "SF Pro Text", Arial, sans-serif';
-          c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.fillText('@yahya.namaz.app', 540, 1782);
-        }, 100);
-        recorder.start(250);
-        source.start();
-        timer = setTimeout(function () {
-          try {
-            if (recorder.state !== 'inactive') recorder.stop();
-          } catch (e) {
-            finish(e);
+        startRecording(audioBuffer, duration);
+
+        function startRecording(buffer, seconds) {
+          if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+            reject(new Error('unsupported'));
+            return;
           }
-        }, Math.round(duration * 1000) + 250);
+          var stream = canvas.captureStream(30);
+          var destination = ctx.createMediaStreamDestination();
+          var source = ctx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(destination);
+          var audioTracks = destination.stream.getAudioTracks();
+          for (var a = 0; a < audioTracks.length; a++) stream.addTrack(audioTracks[a]);
+          var types = [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4',
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm'
+          ];
+          var mime = '';
+          for (var i = 0; i < types.length; i++) {
+            try {
+              if (MediaRecorder.isTypeSupported(types[i])) { mime = types[i]; break; }
+            } catch (e) {}
+          }
+          if (!mime) { reject(new Error('mime')); return; }
+          var recorder = new MediaRecorder(stream, {
+            mimeType: mime,
+            videoBitsPerSecond: 8000000,
+            audioBitsPerSecond: 128000
+          });
+          var chunks = [];
+          var timer = null;
+          var refresh = null;
+          var finish = function (error) {
+            if (timer) clearTimeout(timer);
+            if (refresh) clearInterval(refresh);
+            try { source.stop(); } catch (e) {}
+            var tracks = stream.getTracks();
+            for (var t = 0; t < tracks.length; t++) { try { tracks[t].stop(); } catch (e) {} }
+            try { ctx.close(); } catch (e) {}
+            if (error) { reject(error); return; }
+            resolve(new Blob(chunks, { type: mime.split(';')[0] || 'video/mp4' }));
+          };
+          recorder.ondataavailable = function (event) {
+            if (event.data && event.data.size) chunks.push(event.data);
+          };
+          recorder.onerror = function () { finish(new Error('record')); };
+          recorder.onstop = function () { finish(null); };
+          refresh = setInterval(function () {
+            var c = canvas.getContext('2d');
+            c.fillStyle = 'rgba(233,195,117,0.9)';
+            c.font = '700 30px -apple-system, "SF Pro Text", Arial, sans-serif';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText('@yahya.namaz.app', 540, 1782);
+          }, 100);
+          recorder.start(250);
+          source.start();
+          timer = setTimeout(function () {
+            try {
+              if (recorder.state !== 'inactive') recorder.stop();
+            } catch (e) {
+              finish(e);
+            }
+          }, Math.round(seconds * 1000) + 250);
+        }
       }).catch(function (error) { reject(error); });
     });
   }
@@ -1469,7 +1653,7 @@
         if (countdown) clearInterval(countdown);
         clearTimeout(safety);
         hideVideoProgress();
-        sendStoryVideo(blob);
+        sendStoryVideo(blob, videoShareCaption(item));
       }, function (error) {
         if (countdown) clearInterval(countdown);
         clearTimeout(safety);
@@ -1560,11 +1744,94 @@
     else if (state.tab === 'help') renderHelp(view);
     else if (state.tab === 'azkar') renderAzkar(view);
     else if (state.tab === 'quran') renderQuran(view);
+    else if (state.tab === 'month') renderMonth(view);
     else if (state.tab === 'prayer') renderPrayer(view);
     else if (state.tab === 'qibla') renderQibla(view);
     else if (state.tab === 'hadiths') renderHadiths(view);
     else if (state.tab === 'duas') renderDuas(view);
     else renderTasbih(view);
+  }
+
+  function renderMonth(root) {
+    var city = currentCity();
+    if (!state.monthYear || !state.monthNumber) {
+      var parts = cityParts(city, new Date());
+      state.monthYear = parts.y;
+      state.monthNumber = parts.m;
+    }
+    var data = monthData(city, state.monthYear, state.monthNumber);
+    var rowsHtml = '';
+    for (var i = 0; i < data.days.length; i++) {
+      var day = data.days[i];
+      var cells = '<span>' + day.day + ' <em>' + day.weekday + '</em></span>';
+      for (var t = 0; t < day.times.length; t++) {
+        cells += '<span>' + esc(day.times[t]) + '</span>';
+      }
+      rowsHtml += '<div class="month-row">' + cells + '</div>';
+    }
+    var headCells = '<span>День</span>';
+    for (var p = 0; p < PRAYERS.length; p++) {
+      headCells += '<span>' + esc(PRAYERS[p].name) + '</span>';
+    }
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" id="monthBackBtn" aria-label="Назад">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>' +
+        '<h1>Расписание на месяц</h1>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="month-nav">' +
+          '<button type="button" class="btn small" id="monthPrevBtn" aria-label="Предыдущий месяц">‹</button>' +
+          '<div class="month-title">' +
+            '<p class="eyebrow" style="margin:0">' + esc(data.title) + '</p>' +
+            '<p class="hint" style="margin:2px 0 0">' + esc(city.name) + '</p>' +
+          '</div>' +
+          '<button type="button" class="btn small" id="monthNextBtn" aria-label="Следующий месяц">›</button>' +
+        '</div>' +
+        '<div class="month-table">' +
+          '<div class="month-row month-row-head">' + headCells + '</div>' +
+          rowsHtml +
+        '</div>' +
+        '<div class="card-actions">' +
+          '<button type="button" class="btn small gold" id="monthShareBtn">' + ICONS.share + '<span>Поделиться расписанием</span></button>' +
+        '</div>' +
+      '</div>';
+    var backBtn = document.getElementById('monthBackBtn');
+    if (backBtn) {
+      backBtn.addEventListener('click', function () {
+        state.tab = state.prevTab || 'prayer';
+        render();
+      });
+    }
+    var prevBtn = document.getElementById('monthPrevBtn');
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        state.monthNumber -= 1;
+        if (state.monthNumber < 1) {
+          state.monthNumber = 12;
+          state.monthYear -= 1;
+        }
+        render();
+      });
+    }
+    var nextBtn = document.getElementById('monthNextBtn');
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        state.monthNumber += 1;
+        if (state.monthNumber > 12) {
+          state.monthNumber = 1;
+          state.monthYear += 1;
+        }
+        render();
+      });
+    }
+    var shareBtn = document.getElementById('monthShareBtn');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', function () {
+        shareStory('month', { city: city, year: state.monthYear, month: state.monthNumber });
+      });
+    }
   }
 
   function renderPrayer(root) {
@@ -1654,6 +1921,7 @@
         '<div class="times">' + rows + '</div>' +
         '<div class="card-actions">' +
           '<button type="button" class="btn small" id="shareScheduleBtn">' + ICONS.share + '<span>Отправить расписание</span></button>' +
+          '<button type="button" class="btn small" id="monthScheduleBtn"><span>Расписание на месяц</span></button>' +
         '</div>' +
       '</div>' +
       (hadith ?
@@ -1683,6 +1951,14 @@
         }
         if (!items.length) return;
         shareStory('schedule', { city: clickCity, items: items, now: clickNow });
+      });
+    }
+    var monthButton = document.getElementById('monthScheduleBtn');
+    if (monthButton) {
+      monthButton.addEventListener('click', function () {
+        state.prevTab = 'prayer';
+        state.tab = 'month';
+        render();
       });
     }
     var shareBtn = document.getElementById('homeShare');
