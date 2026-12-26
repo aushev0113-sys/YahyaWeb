@@ -17,11 +17,13 @@ create table if not exists public.social_profiles (
   visibility text not null default 'all' check (visibility in ('all', 'men', 'women', 'followers')),
   dm_policy text not null default 'all' check (dm_policy in ('all', 'same', 'followers', 'none')),
   is_admin boolean not null default false,
+  is_private boolean not null default false,
   created_at timestamptz not null default now()
 );
 
--- Обновление уже созданной таблицы: ник от 1 символа и признак администратора.
+-- Обновление уже созданной таблицы: ник от 1 символа, признак администратора и закрытый профиль.
 alter table public.social_profiles add column if not exists is_admin boolean not null default false;
+alter table public.social_profiles add column if not exists is_private boolean not null default false;
 alter table public.social_profiles drop constraint if exists social_profiles_nick_check;
 alter table public.social_profiles add constraint social_profiles_nick_check
   check (char_length(nick) between 1 and 24 and nick = btrim(nick) and nick !~ '\s');
@@ -33,11 +35,22 @@ create table if not exists public.social_posts (
   author_id uuid not null references public.social_profiles(id) on delete cascade,
   text text not null default '' check (char_length(text) <= 4000),
   image_url text,
+  repost_of uuid references public.social_posts(id) on delete cascade,
   created_at timestamptz not null default now(),
-  check (char_length(text) > 0 or image_url is not null)
+  constraint social_posts_content_check check (char_length(text) > 0 or image_url is not null or repost_of is not null)
 );
+
+-- Обновление уже созданной таблицы: репосты чужих записей.
+alter table public.social_posts add column if not exists repost_of uuid references public.social_posts(id) on delete cascade;
+alter table public.social_posts drop constraint if exists social_posts_check;
+alter table public.social_posts drop constraint if exists social_posts_content_check;
+alter table public.social_posts add constraint social_posts_content_check
+  check (char_length(text) > 0 or image_url is not null or repost_of is not null);
+
 create index if not exists social_posts_created_idx on public.social_posts (created_at desc);
 create index if not exists social_posts_author_idx on public.social_posts (author_id, created_at desc);
+create index if not exists social_posts_repost_idx on public.social_posts (repost_of) where repost_of is not null;
+create unique index if not exists social_posts_repost_unique on public.social_posts (author_id, repost_of) where repost_of is not null;
 
 create table if not exists public.social_likes (
   post_id uuid not null references public.social_posts(id) on delete cascade,
@@ -58,10 +71,16 @@ create index if not exists social_comments_post_idx on public.social_comments (p
 create table if not exists public.social_follows (
   follower_id uuid not null references public.social_profiles(id) on delete cascade,
   following_id uuid not null references public.social_profiles(id) on delete cascade,
+  status text not null default 'accepted' check (status in ('pending', 'accepted')),
   created_at timestamptz not null default now(),
   primary key (follower_id, following_id),
   check (follower_id <> following_id)
 );
+
+-- Обновление уже созданной таблицы: заявки на подписку для закрытых профилей.
+alter table public.social_follows add column if not exists status text not null default 'accepted';
+alter table public.social_follows drop constraint if exists social_follows_status_check;
+alter table public.social_follows add constraint social_follows_status_check check (status in ('pending', 'accepted'));
 
 create table if not exists public.social_blocks (
   blocker_id uuid not null references public.social_profiles(id) on delete cascade,
@@ -125,8 +144,21 @@ create or replace function public.social_follows(follower uuid, following uuid) 
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.social_follows
-    where follower_id = follower and following_id = following
+    where follower_id = follower and following_id = following and status = 'accepted'
   );
+$$;
+
+create or replace function public.social_is_private(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_private from public.social_profiles where id = uid), false);
+$$;
+
+create or replace function public.social_follow_counts(user_id uuid)
+returns table(followers_count bigint, following_count bigint)
+language sql stable security definer set search_path = public as $$
+  select
+    (select count(*) from public.social_follows f where f.following_id = user_id and f.status = 'accepted'),
+    (select count(*) from public.social_follows f where f.follower_id = user_id and f.status = 'accepted');
 $$;
 
 create or replace function public.social_gender(uid uuid) returns text
@@ -151,6 +183,7 @@ language sql stable security definer set search_path = public as $$
         or (
           viewer is not null
           and not public.social_blocked(viewer, author)
+          and (not p.is_private or public.social_follows(viewer, author))
           and (
             p.visibility = 'all'
             or (p.visibility = 'men' and public.social_gender(viewer) = 'm')
@@ -350,13 +383,19 @@ create policy social_posts_select on public.social_posts
 drop policy if exists social_posts_insert on public.social_posts;
 create policy social_posts_insert on public.social_posts
   for insert to authenticated
-  with check (author_id = auth.uid());
+  with check (
+    author_id = auth.uid()
+    and (repost_of is null or public.social_can_view_post(repost_of))
+  );
 
 drop policy if exists social_posts_update on public.social_posts;
 create policy social_posts_update on public.social_posts
   for update to authenticated
   using (author_id = auth.uid())
-  with check (author_id = auth.uid());
+  with check (
+    author_id = auth.uid()
+    and (repost_of is null or public.social_can_view_post(repost_of))
+  );
 
 drop policy if exists social_posts_delete on public.social_posts;
 create policy social_posts_delete on public.social_posts
@@ -404,12 +443,22 @@ create policy social_follows_select on public.social_follows
 drop policy if exists social_follows_insert on public.social_follows;
 create policy social_follows_insert on public.social_follows
   for insert to authenticated
-  with check (follower_id = auth.uid() and not public.social_blocked(follower_id, following_id));
+  with check (
+    follower_id = auth.uid()
+    and not public.social_blocked(follower_id, following_id)
+    and status = case when public.social_is_private(following_id) then 'pending' else 'accepted' end
+  );
+
+drop policy if exists social_follows_update on public.social_follows;
+create policy social_follows_update on public.social_follows
+  for update to authenticated
+  using (following_id = auth.uid())
+  with check (following_id = auth.uid() and status = 'accepted');
 
 drop policy if exists social_follows_delete on public.social_follows;
 create policy social_follows_delete on public.social_follows
   for delete to authenticated
-  using (follower_id = auth.uid());
+  using (follower_id = auth.uid() or following_id = auth.uid());
 
 -- Блокировки
 drop policy if exists social_blocks_select on public.social_blocks;
@@ -490,6 +539,8 @@ create policy social_messages_delete on public.social_messages
 revoke all on function public.social_blocked(uuid, uuid) from public;
 revoke all on function public.social_blocked_by(uuid, uuid) from public;
 revoke all on function public.social_follows(uuid, uuid) from public;
+revoke all on function public.social_is_private(uuid) from public;
+revoke all on function public.social_follow_counts(uuid) from public;
 revoke all on function public.social_gender(uuid) from public;
 revoke all on function public.social_is_admin(uuid) from public;
 revoke all on function public.social_can_view_author(uuid, uuid) from public;
@@ -503,6 +554,8 @@ revoke all on function public.social_delete_me() from public;
 grant execute on function public.social_blocked(uuid, uuid) to authenticated;
 grant execute on function public.social_blocked_by(uuid, uuid) to authenticated;
 grant execute on function public.social_follows(uuid, uuid) to authenticated;
+grant execute on function public.social_is_private(uuid) to authenticated;
+grant execute on function public.social_follow_counts(uuid) to authenticated;
 grant execute on function public.social_gender(uuid) to authenticated;
 grant execute on function public.social_is_admin(uuid) to authenticated;
 grant execute on function public.social_can_view_author(uuid, uuid) to authenticated;

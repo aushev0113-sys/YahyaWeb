@@ -823,3 +823,101 @@ a.icon-btn {
 .admin-person-actions {
   flex: none;
 }
+
+/* Репосты */
+.repost-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: rgba(233, 195, 117, 0.82);
+}
+
+.repost-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.repost-hidden {
+  align-items: center;
+  text-align: center;
+}
+
+/* Аккаунты и заявки на подписку */
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+}
+
+button.account-row {
+  cursor: pointer;
+}
+
+.account-row.current {
+  border-color: rgba(233, 195, 117, 0.4);
+  background: var(--gold-soft);
+}
+
+.account-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.account-name {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-row .value {
+  color: var(--gold);
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  flex: none;
+}
+
+.request-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.profile-counts {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.settings-row .switch {
+  display: inline-block;
+}

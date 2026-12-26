@@ -3,12 +3,14 @@
 
   var CFG = window.YAHYA_SOCIAL_CONFIG || {};
   var LOCAL_KEY = 'yahyaSocialConfig';
+  var ACCOUNTS_KEY = 'yahyaSocialAccounts';
   var PAGE_LIMIT = 20;
 
   var ICON = {
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     heartFilled: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
     comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 17 15h-5.6l-3.8 3v-3H7a2.5 2.5 0 0 1-2.5-2.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    repost: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor"/><path d="m5 17 4.6-4.2 3.2 2.8 2.5-2.2L19.5 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H11l-4.4 3.4a.6.6 0 0 1-1-.5V16H6.5A2.5 2.5 0 0 1 4 13.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -64,6 +66,11 @@
     userPostsBusy: false,
     userPostsLoaded: false,
     pickTarget: null,
+    addingAccount: false,
+    prevAccountId: null,
+    followRequests: [],
+    myCounts: null,
+    userCounts: null,
     admin: { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] }
   };
 
@@ -385,7 +392,7 @@
   function loadMe() {
     var uid = session.user.id;
     return sb.from('social_profiles').select('*').eq('id', uid).maybeSingle().then(function (res) {
-      if (res.data) { me = res.data; return true; }
+      if (res.data) { me = res.data; saveAccountSession(session, me); return true; }
       var md = session.user.user_metadata || {};
       var nick = String(md.nick || '').trim() || ('user_' + uid.replace(/-/g, '').slice(0, 8));
       var gender = md.gender === 'f' ? 'f' : 'm';
@@ -395,7 +402,7 @@
         name: String(md.name || '').slice(0, 60),
         gender: gender
       }).select().single().then(function (ins) {
-        if (ins.data) { me = ins.data; return true; }
+        if (ins.data) { me = ins.data; saveAccountSession(session, me); return true; }
         toast(ins.error ? ('Не удалось загрузить профиль: ' + ins.error.message) : 'Не удалось загрузить профиль');
         return false;
       });
@@ -406,10 +413,37 @@
   }
 
   function loadFollows() {
-    return sb.from('social_follows').select('following_id').eq('follower_id', me.id).then(function (res) {
+    return sb.from('social_follows').select('following_id, status').eq('follower_id', me.id).then(function (res) {
       var next = {};
-      (res.data || []).forEach(function (row) { next[row.following_id] = true; });
+      (res.data || []).forEach(function (row) { next[row.following_id] = row.status || 'accepted'; });
       state.follows = next;
+    }).catch(function () {});
+  }
+
+  function loadFollowRequests() {
+    if (!me) return Promise.resolve();
+    return sb.from('social_follows')
+      .select('follower_id, created_at')
+      .eq('following_id', me.id)
+      .eq('status', 'pending')
+      .then(function (res) {
+        state.followRequests = res.error ? [] : (res.data || []);
+      }).catch(function () {});
+  }
+
+  function loadMyCounts() {
+    if (!me) return Promise.resolve();
+    return sb.rpc('social_follow_counts', { user_id: me.id }).then(function (res) {
+      if (!res.error && res.data && res.data[0]) state.myCounts = res.data[0];
+    }).catch(function () {});
+  }
+
+  function loadUserCounts(userId) {
+    sb.rpc('social_follow_counts', { user_id: userId }).then(function (res) {
+      if (!res.error && res.data && res.data[0] && state.view === 'user' && state.userId === userId) {
+        state.userCounts = res.data[0];
+        render();
+      }
     }).catch(function () {});
   }
 
@@ -435,21 +469,17 @@
     loadMe().then(function (ok) {
       state.ready = true;
       if (!ok) { render(); return; }
-      Promise.all([loadFollows(), loadBlocks()]).then(function () {
+      state.addingAccount = false;
+      state.prevAccountId = null;
+      Promise.all([loadFollows(), loadBlocks(), loadFollowRequests(), loadMyCounts()]).then(function () {
         render();
         loadFeed(true);
       });
     });
   }
 
-  function endSession() {
+  function resetUserState() {
     stopChatPolling();
-    session = null;
-    me = null;
-    state.ready = true;
-    state.view = 'auth';
-    state.authMode = 'signin';
-    state.authBusy = false;
     state.feed = [];
     state.feedBusy = false;
     state.feedLoaded = false;
@@ -472,6 +502,9 @@
     state.profilePostsLoaded = false;
     state.profileEdit = false;
     state.follows = {};
+    state.followRequests = [];
+    state.myCounts = null;
+    state.userCounts = null;
     state.blocked = {};
     state.user = null;
     state.userId = null;
@@ -483,12 +516,189 @@
     state.composeBusy = false;
     state.prevView = 'feed';
     state.admin = { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] };
+  }
+
+  function endSession() {
+    resetUserState();
+    session = null;
+    me = null;
+    state.ready = true;
+    state.view = 'auth';
+    state.authMode = 'signin';
+    state.authBusy = false;
     render();
+  }
+
+  // MARK: - Несколько аккаунтов на устройстве
+
+  function readAccounts() {
+    try {
+      var list = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function writeAccounts(list) {
+    try {
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
+    } catch (err) {}
+  }
+
+  function saveAccountSession(sess, profile) {
+    if (!sess || !sess.user) return;
+    var list = readAccounts();
+    var item = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === sess.user.id) item = list[i];
+    }
+    if (!item) {
+      item = { id: sess.user.id, email: sess.user.email || '', nick: '', name: '', avatar_url: '', gender: 'm' };
+      list.push(item);
+    }
+    item.email = sess.user.email || item.email || '';
+    if (sess.access_token && sess.refresh_token) {
+      item.session = { access_token: sess.access_token, refresh_token: sess.refresh_token };
+    }
+    if (profile) {
+      item.nick = profile.nick || item.nick;
+      item.name = profile.name || item.name;
+      item.avatar_url = profile.avatar_url || item.avatar_url;
+      item.gender = profile.gender || item.gender;
+    }
+    writeAccounts(list);
+  }
+
+  function findAccount(userId) {
+    var list = readAccounts();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === userId) return list[i];
+    }
+    return null;
+  }
+
+  function removeAccount(userId) {
+    var list = readAccounts().filter(function (a) { return a.id !== userId; });
+    writeAccounts(list);
+  }
+
+  function syncAccountProfile() {
+    if (session && me) saveAccountSession(session, me);
+  }
+
+  function openAccountsSheet() {
+    var list = readAccounts();
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      var current = !!(me && a.id === me.id);
+      html += '<button type="button" class="account-row' + (current ? ' current' : '') + '" data-act="' + (current ? 'accounts-noop' : 'switch-account') + '" data-id="' + esc(a.id) + '">' +
+        avatarHtml({ nick: a.nick, name: a.name, gender: a.gender, avatar_url: a.avatar_url }, 'sm') +
+        '<span class="account-text">' +
+          '<span class="account-name">' + esc(a.name || a.nick || a.email || 'Аккаунт') + (current ? ' <span class="pill">Этот</span>' : '') + '</span>' +
+          '<span class="account-sub">' + esc(a.nick ? '@' + a.nick : (a.email || '')) + '</span>' +
+        '</span>' +
+        (current ? '<span class="value">✓</span>' : '<span class="value">Войти ›</span>') +
+      '</button>';
+    }
+    html += '<button type="button" class="settings-row" data-act="add-account"><span>Добавить аккаунт</span><span class="value">+</span></button>';
+    openSheet('Аккаунты', html);
+  }
+
+  function switchAccount(userId, skipSaveCurrent) {
+    var acc = findAccount(userId);
+    if (!acc || !acc.session) {
+      toast('Не удалось переключиться');
+      return;
+    }
+    closeSheet();
+    if (me && me.id === userId) return;
+    var saveCurrent = function () {
+      if (skipSaveCurrent) return Promise.resolve();
+      return sb.auth.getSession().then(function (res) {
+        var cur = res && res.data ? res.data.session : null;
+        if (cur && cur.user && me && cur.user.id === me.id) saveAccountSession(cur, me);
+      }).catch(function () {});
+    };
+    saveCurrent().then(function () {
+      state.ready = false;
+      state.view = 'feed';
+      render();
+      return sb.auth.setSession({ access_token: acc.session.access_token, refresh_token: acc.session.refresh_token });
+    }).then(function (res) {
+      if (!res || res.error || !res.data || !res.data.session) {
+        state.ready = true;
+        removeAccount(userId);
+        resetUserState();
+        session = null;
+        me = null;
+        state.view = 'auth';
+        state.authMode = 'signin';
+        toast('Сессия аккаунта устарела — войдите в него заново');
+        render();
+        return;
+      }
+      saveAccountSession(res.data.session, null);
+      resetUserState();
+      session = null;
+      me = null;
+      startSession(res.data.session);
+    }).catch(function () {
+      state.ready = true;
+      toast('Не удалось переключиться');
+      render();
+    });
+  }
+
+  function startAddAccount() {
+    closeSheet();
+    if (!me) return;
+    var prevId = me.id;
+    sb.auth.getSession().then(function (res) {
+      var cur = res && res.data ? res.data.session : null;
+      if (cur && me) saveAccountSession(cur, me);
+      state.prevAccountId = prevId;
+      state.addingAccount = true;
+      return sb.auth.signOut({ scope: 'local' });
+    }).then(function () {
+      state.addingAccount = true;
+      state.prevAccountId = prevId;
+      state.ready = true;
+      state.view = 'auth';
+      state.authMode = 'signin';
+      render();
+    }).catch(function () {
+      state.addingAccount = false;
+      toast('Не удалось добавить аккаунт');
+    });
+  }
+
+  function cancelAddAccount() {
+    var backId = state.prevAccountId;
+    state.addingAccount = false;
+    state.prevAccountId = null;
+    if (backId && findAccount(backId)) {
+      switchAccount(backId, true);
+    } else {
+      state.view = 'auth';
+      render();
+    }
   }
 
   function logout() {
     stopChatPolling();
-    sb.auth.signOut().then(function () {
+    closeSheet();
+    state.addingAccount = false;
+    state.prevAccountId = null;
+    var uid = me ? me.id : null;
+    if (uid) removeAccount(uid);
+    var list = readAccounts();
+    if (list.length) {
+      switchAccount(list[0].id, true);
+      return;
+    }
+    sb.auth.signOut({ scope: 'local' }).then(function () {
       endSession();
     }).catch(function () {
       endSession();
@@ -562,9 +772,13 @@
   function renderAuth(root) {
     var signup = state.authMode === 'signup';
     var f = state.authForm;
-    var html = '<div class="social-hero">' +
+    var adding = !!state.addingAccount;
+    var html = (adding
+        ? '<button type="button" class="back-btn" data-act="cancel-add-account">' + ICON.back + '<span>Назад к аккаунту</span></button>'
+        : '') +
+      '<div class="social-hero">' +
         '<img class="social-hero-logo" src="assets/logo.png" alt="Яхья">' +
-        '<h1>Сообщество</h1>' +
+        '<h1>' + (adding ? 'Другой аккаунт' : 'Сообщество') + '</h1>' +
         '<p class="hint">Один аккаунт: лента, фотографии, личные сообщения. При регистрации выберите пол — он нужен для настроек видимости и после регистрации не меняется.</p>' +
       '</div>' +
       '<div class="card">' +
@@ -636,12 +850,15 @@
   }
 
   function postCard(post) {
-    var liked = post.likeIds.indexOf(me.id) !== -1;
-    var mine = post.authorId === me.id;
-    var commentsOpen = !!state.commentsOpen[post.id];
-    var comments = state.comments[post.id] || [];
+    var isRepost = !!post.repostOf;
+    var target = isRepost ? post.repost : post;
+    var liked = !!(target && target.likeIds.indexOf(me.id) !== -1);
+    var commentsKey = target ? target.id : post.id;
+    var commentsOpen = !!state.commentsOpen[commentsKey];
+    var comments = state.comments[commentsKey] || [];
+    var canDeleteComments = !!(target && target.authorId === me.id);
     var commentsHtml = '';
-    if (commentsOpen) {
+    if (commentsOpen && target) {
       commentsHtml = '<div class="post-comments">';
       for (var i = 0; i < comments.length; i++) {
         var c = comments[i];
@@ -649,8 +866,8 @@
           '<div class="comment-head">' +
             '<span class="comment-name">' + esc(c.author.name || c.author.nick) + '</span>' +
             '<span class="comment-time">' + esc(timeAgo(c.createdAt)) + '</span>' +
-            ((c.authorId === me.id || mine || me.is_admin)
-              ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(post.id) + '">Убрать</button>'
+            ((c.authorId === me.id || canDeleteComments || me.is_admin)
+              ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(target.id) + '">Убрать</button>'
               : '') +
           '</div>' +
           '<div class="comment-text">' + esc(c.text) + '</div>' +
@@ -658,9 +875,44 @@
       }
       if (!comments.length) commentsHtml += '<p class="hint">Комментариев пока нет.</p>';
       commentsHtml += '<div class="comment-input-row">' +
-        '<input class="social-input comment-input" id="commentInput-' + esc(post.id) + '" data-post="' + esc(post.id) + '" type="text" placeholder="Комментарий…" maxlength="1000">' +
-        '<button type="button" class="btn gold small" data-act="send-comment" data-id="' + esc(post.id) + '">Отправить</button>' +
+        '<input class="social-input comment-input" id="commentInput-' + esc(target.id) + '" data-post="' + esc(target.id) + '" type="text" placeholder="Комментарий…" maxlength="1000">' +
+        '<button type="button" class="btn gold small" data-act="send-comment" data-id="' + esc(target.id) + '">Отправить</button>' +
       '</div></div>';
+    }
+    var contentHtml = '';
+    if (isRepost) {
+      if (target) {
+        contentHtml = '<p class="repost-label">Репост</p>' +
+          '<div class="repost-quote">' +
+            '<div class="post-head">' +
+              '<button type="button" class="post-author" data-act="open-user" data-id="' + esc(target.author.id) + '">' +
+                avatarHtml(target.author, 'sm') +
+                '<span class="post-author-text">' +
+                  '<span class="post-name">' + esc(target.author.name || target.author.nick) + '</span>' +
+                  '<span class="post-nick">@' + esc(target.author.nick) + ' · ' + esc(timeAgo(target.createdAt)) + '</span>' +
+                '</span>' +
+              '</button>' +
+            '</div>' +
+            (target.text ? '<p class="post-text">' + esc(target.text) + '</p>' : '') +
+            (target.imageUrl ? '<img class="post-image" src="' + esc(target.imageUrl) + '" alt="Фото" loading="lazy">' : '') +
+          '</div>';
+      } else {
+        contentHtml = '<p class="repost-label">Репост</p>' +
+          '<div class="repost-quote repost-hidden"><p class="hint">Исходная запись недоступна</p></div>';
+      }
+    } else {
+      contentHtml = (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
+        (post.imageUrl ? '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">' : '');
+    }
+    var actionsHtml = '';
+    if (target) {
+      actionsHtml = '<div class="post-actions">' +
+        '<button type="button" class="post-action' + (liked ? ' liked' : '') + '" data-act="like" data-id="' + esc(target.id) + '" aria-label="Нравится">' + (liked ? ICON.heartFilled : ICON.heart) + '<span>' + (target.likeIds.length ? target.likeIds.length : '') + '</span></button>' +
+        '<button type="button" class="post-action" data-act="comments" data-id="' + esc(target.id) + '" aria-label="Комментарии">' + ICON.comment + '<span>' + (target.commentsCount ? target.commentsCount : '') + '</span></button>' +
+        (target.authorId !== me.id
+          ? '<button type="button" class="post-action" data-act="repost" data-id="' + esc(target.id) + '" aria-label="Репост">' + ICON.repost + '</button>'
+          : '') +
+      '</div>';
     }
     return '<article class="card post-card" data-post="' + esc(post.id) + '">' +
       '<div class="post-head">' +
@@ -673,12 +925,8 @@
         '</button>' +
         '<button type="button" class="icon-btn plain post-menu" data-act="post-menu" data-id="' + esc(post.id) + '" aria-label="Действия">⋯</button>' +
       '</div>' +
-      (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
-      (post.imageUrl ? '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">' : '') +
-      '<div class="post-actions">' +
-        '<button type="button" class="post-action' + (liked ? ' liked' : '') + '" data-act="like" data-id="' + esc(post.id) + '" aria-label="Нравится">' + (liked ? ICON.heartFilled : ICON.heart) + '<span>' + (post.likeIds.length ? post.likeIds.length : '') + '</span></button>' +
-        '<button type="button" class="post-action" data-act="comments" data-id="' + esc(post.id) + '" aria-label="Комментарии">' + ICON.comment + '<span>' + (post.commentsCount ? post.commentsCount : '') + '</span></button>' +
-      '</div>' +
+      contentHtml +
+      actionsHtml +
       commentsHtml +
     '</article>';
   }
@@ -701,8 +949,9 @@
   }
 
   function personRow(p) {
-    var following = !!state.follows[p.id];
+    var followState = state.follows[p.id] || '';
     var self = p.id === me.id;
+    var followLabel = followState === 'accepted' ? 'Вы подписаны' : (followState === 'pending' ? 'Заявка отправлена' : 'Подписаться');
     return '<div class="card person-card">' +
       '<button type="button" class="person-open" data-act="open-user" data-id="' + esc(p.id) + '">' +
         avatarHtml(p, 'md') +
@@ -713,7 +962,7 @@
         '</span>' +
       '</button>' +
       (!self
-        ? '<button type="button" class="btn small' + (following ? '' : ' gold') + '" data-act="follow" data-id="' + esc(p.id) + '">' + (following ? 'Вы подписаны' : 'Подписаться') + '</button>'
+        ? '<button type="button" class="btn small' + (followState ? '' : ' gold') + '" data-act="follow" data-id="' + esc(p.id) + '">' + followLabel + '</button>'
         : '') +
     '</div>';
   }
@@ -761,8 +1010,10 @@
             '<div class="profile-pills">' +
               '<span class="pill">' + esc(genderLabel(me.gender)) + '</span>' +
               (me.city ? '<span class="pill">' + esc(me.city) + '</span>' : '') +
+              (me.is_private ? '<span class="pill">Закрытый профиль</span>' : '') +
               (me.is_admin ? '<span class="pill pill-admin">Администратор</span>' : '') +
             '</div>' +
+            '<p class="profile-counts">Подписчики: ' + (state.myCounts ? state.myCounts.followers_count : 0) + ' · Подписки: ' + (state.myCounts ? state.myCounts.following_count : 0) + '</p>' +
           '</div>' +
         '</div>' +
         (me.bio ? '<p class="post-text profile-bio">' + esc(me.bio) + '</p>' : '') +
@@ -774,7 +1025,16 @@
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">Кто видит мои записи</p>' +
-        '<div class="settings-group">' + radioRows('visibility', me.visibility, visItems) + '</div>' +
+        '<div class="settings-group">' +
+          radioRows('visibility', me.visibility, visItems) +
+          '<div class="settings-row">' +
+            '<span>Закрытый профиль</span>' +
+            '<button type="button" class="switch' + (me.is_private ? ' on' : '') + '" data-act="toggle-private" aria-label="Закрытый профиль"></button>' +
+          '</div>' +
+        '</div>' +
+        '<p class="hint" style="margin-top:8px">' + (me.is_private
+          ? 'Записи видят только подтверждённые подписчики. Новые подписчики появляются после вашего подтверждения.'
+          : 'Профиль открыт: записи видят все (с учётом видимости выше). Включите закрытый профиль, чтобы подтверждать новых подписчиков.') + '</p>' +
       '</div>' +
       '<div class="card">' +
         '<p class="eyebrow">Кто может писать мне</p>' +
@@ -788,6 +1048,8 @@
         '<p class="eyebrow">Ещё</p>' +
         '<div class="settings-group">' +
           (me.is_admin ? '<button type="button" class="settings-row" data-act="admin"><span>Админ-панель</span><span class="value">›</span></button>' : '') +
+          (state.followRequests.length ? '<button type="button" class="settings-row" data-act="follow-requests"><span>Заявки на подписку</span><span class="value">' + state.followRequests.length + ' ›</span></button>' : '') +
+          '<button type="button" class="settings-row" data-act="accounts"><span>Аккаунты</span><span class="value">' + readAccounts().length + ' ›</span></button>' +
           '<button type="button" class="settings-row" data-act="rules"><span>Правила сообщества</span><span class="value">›</span></button>' +
           (blockedCount ? '<button type="button" class="settings-row" data-act="blocked-list"><span>Заблокированные</span><span class="value">' + blockedCount + ' ›</span></button>' : '') +
           '<button type="button" class="settings-row" data-act="logout"><span>Выйти</span><span class="value">›</span></button>' +
@@ -811,6 +1073,7 @@
 
   function canViewUser(user) {
     if (!user) return false;
+    if (user.is_private && state.follows[user.id] !== 'accepted') return false;
     if (user.visibility === 'all') return true;
     if (user.visibility === 'men') return me.gender === 'm';
     if (user.visibility === 'women') return me.gender === 'f';
@@ -819,6 +1082,11 @@
   }
 
   function visibilityHintFor(user) {
+    if (user.is_private) {
+      return state.follows[user.id] === 'pending'
+        ? 'Заявка на подписку отправлена — записи откроются после подтверждения'
+        : 'Закрытый профиль — подпишитесь, чтобы видеть записи';
+    }
     if (user.visibility === 'men') return 'Записи видны только мужчинам';
     if (user.visibility === 'women') return 'Записи видны только женщинам';
     if (user.visibility === 'followers') return 'Записи видны только подписчикам';
@@ -830,7 +1098,7 @@
     if (state.blocked[u.id]) return false;
     if (u.dm_policy === 'none') return false;
     if (u.dm_policy === 'same') return u.gender === me.gender;
-    if (u.dm_policy === 'followers') return !!state.follows[u.id];
+    if (u.dm_policy === 'followers') return state.follows[u.id] === 'accepted';
     return true;
   }
 
@@ -848,7 +1116,8 @@
       root.innerHTML = '<div class="social-center"><div class="progress-spinner"></div></div>';
       return;
     }
-    var following = !!state.follows[u.id];
+    var followState = state.follows[u.id] || '';
+    var followLabel = followState === 'accepted' ? 'Вы подписаны' : (followState === 'pending' ? 'Заявка отправлена' : 'Подписаться');
     var blocked = !!state.blocked[u.id];
     var allowed = dmAllowed(u);
     var canView = canViewUser(u);
@@ -871,13 +1140,15 @@
             '<div class="profile-pills">' +
               '<span class="pill">' + esc(genderLabel(u.gender)) + '</span>' +
               (u.city ? '<span class="pill">' + esc(u.city) + '</span>' : '') +
+              (u.is_private ? '<span class="pill">Закрытый профиль</span>' : '') +
               (u.is_admin ? '<span class="pill pill-admin">Администратор</span>' : '') +
             '</div>' +
+            '<p class="profile-counts">Подписчики: ' + (state.userCounts ? state.userCounts.followers_count : 0) + ' · Подписки: ' + (state.userCounts ? state.userCounts.following_count : 0) + '</p>' +
           '</div>' +
         '</div>' +
         (u.bio ? '<p class="post-text profile-bio">' + esc(u.bio) + '</p>' : '') +
         '<div class="card-actions">' +
-          '<button type="button" class="btn small' + (following ? '' : ' gold') + '" data-act="follow" data-id="' + esc(u.id) + '">' + (following ? 'Вы подписаны' : 'Подписаться') + '</button>' +
+          '<button type="button" class="btn small' + (followState ? '' : ' gold') + '" data-act="follow" data-id="' + esc(u.id) + '">' + followLabel + '</button>' +
           (!blocked ? '<button type="button" class="btn small" data-act="open-chat-user" data-id="' + esc(u.id) + '"' + (allowed ? '' : ' disabled') + '>' + ICON.chat + '<span>Написать</span></button>' : '') +
           '<button type="button" class="btn small" data-act="user-menu" data-id="' + esc(u.id) + '">⋯</button>' +
         '</div>' +
@@ -985,11 +1256,35 @@
     var prof = row.social_profiles || {};
     var likes = row.social_likes || [];
     var comments = row.social_comments || [];
+    var repost = null;
+    if (row.repost) {
+      var rp = row.repost.social_profiles || {};
+      var rl = row.repost.social_likes || [];
+      var rc = row.repost.social_comments || [];
+      repost = {
+        id: row.repost.id,
+        authorId: row.repost.author_id,
+        text: row.repost.text || '',
+        imageUrl: row.repost.image_url || '',
+        createdAt: row.repost.created_at,
+        author: {
+          id: row.repost.author_id,
+          nick: rp.nick || '',
+          name: rp.name || '',
+          gender: rp.gender || 'm',
+          avatar_url: rp.avatar_url || ''
+        },
+        likeIds: rl.map(function (x) { return x.user_id; }),
+        commentsCount: rc.length
+      };
+    }
     return {
       id: row.id,
       authorId: row.author_id,
       text: row.text || '',
       imageUrl: row.image_url || '',
+      repostOf: row.repost_of || null,
+      repost: repost,
       createdAt: row.created_at,
       author: {
         id: row.author_id,
@@ -1003,7 +1298,7 @@
     };
   }
 
-  var POST_FIELDS = 'id, author_id, text, image_url, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
+  var POST_FIELDS = 'id, author_id, text, image_url, repost_of, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id), repost:social_posts!social_posts_repost_of_fkey(id, author_id, text, image_url, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id))';
 
   function loadFeed(reset) {
     if (state.feedBusy || !me) return;
@@ -1053,6 +1348,7 @@
     for (var l = 0; l < lists.length; l++) {
       for (var i = 0; i < lists[l].length; i++) {
         if (lists[l][i].id === postId) return lists[l][i];
+        if (lists[l][i].repost && lists[l][i].repost.id === postId) return lists[l][i].repost;
       }
     }
     return null;
@@ -1063,6 +1359,7 @@
     for (var l = 0; l < lists.length; l++) {
       for (var i = 0; i < lists[l].length; i++) {
         if (lists[l][i].id === postId) fn(lists[l][i]);
+        if (lists[l][i].repost && lists[l][i].repost.id === postId) fn(lists[l][i].repost);
       }
     }
   }
@@ -1070,7 +1367,7 @@
   function removePost(postId) {
     var lists = allPostLists();
     for (var l = 0; l < lists.length; l++) {
-      lists[l] = lists[l].filter(function (p) { return p.id !== postId; });
+      lists[l] = lists[l].filter(function (p) { return p.id !== postId && p.repostOf !== postId; });
     }
     state.feed = lists[0];
     state.profilePosts = lists[1];
@@ -1224,7 +1521,7 @@
       if (current) current.innerHTML = peopleRowsHtml();
     }
     var q = state.peopleQuery.trim().replace(/[,()*%\\]/g, ' ').trim();
-    var req = sb.from('social_profiles').select('id, nick, name, gender, city, avatar_url');
+    var req = sb.from('social_profiles').select('id, nick, name, gender, city, avatar_url, is_private');
     if (q) req = req.or('nick.ilike.%' + q + '%,name.ilike.%' + q + '%');
     req = req.order('created_at', { ascending: false }).limit(30);
     req.then(function (res) {
@@ -1430,6 +1727,7 @@
       }).then(function (res) {
         if (res && res.data) {
           me = res.data;
+          syncAccountProfile();
           toast('Фото профиля обновлено');
           render();
         } else {
@@ -1505,6 +1803,7 @@
         return;
       }
       me = res.data;
+      syncAccountProfile();
       if (okMessage) toast(okMessage);
       render();
     }).catch(function () {
@@ -1530,6 +1829,7 @@
         state.meBusy = false;
         if (res.error) { toast('Не удалось сохранить'); return; }
         me = res.data;
+        syncAccountProfile();
         state.profileEdit = false;
         toast('Сохранено');
         render();
@@ -1541,28 +1841,38 @@
 
   function toggleFollow(userId) {
     if (!userId || userId === me.id) return;
-    var following = !!state.follows[userId];
-    if (following) {
+    var current = state.follows[userId] || '';
+    if (current) {
       delete state.follows[userId];
       render();
       sb.from('social_follows').delete().eq('follower_id', me.id).eq('following_id', userId).then(function (res) {
         if (res.error) {
-          state.follows[userId] = true;
+          state.follows[userId] = current;
           render();
           toast('Не удалось отписаться');
+          return;
         }
+        if (state.view === 'user' && state.userId === userId) {
+          state.userPostsLoaded = false;
+          state.userPosts = [];
+          render();
+        }
+        loadUserCounts(userId);
       }).catch(function () {});
     } else {
-      state.follows[userId] = true;
+      var person = findProfile(userId);
+      var isPrivate = !!(person && person.is_private);
+      var status = isPrivate ? 'pending' : 'accepted';
+      state.follows[userId] = status;
       render();
-      sb.from('social_follows').insert({ follower_id: me.id, following_id: userId }).then(function (res) {
+      sb.from('social_follows').insert({ follower_id: me.id, following_id: userId, status: status }).then(function (res) {
         if (res.error) {
           delete state.follows[userId];
           render();
           toast('Не удалось подписаться');
           return;
         }
-        toast('Вы подписались');
+        toast(isPrivate ? 'Заявка отправлена — записи откроются после подтверждения' : 'Вы подписались');
         if (state.view === 'user' && state.userId === userId) {
           state.userPostsLoaded = false;
           state.userPosts = [];
@@ -1572,6 +1882,7 @@
           var list = $('peopleList');
           if (list) list.innerHTML = peopleRowsHtml();
         }
+        loadUserCounts(userId);
       }).catch(function () {});
     }
   }
@@ -1589,12 +1900,14 @@
     state.view = 'user';
     state.userId = userId;
     state.user = null;
+    state.userCounts = null;
     state.userPosts = [];
     state.userPostsLoaded = false;
     state.userPostsBusy = false;
     render();
+    loadUserCounts(userId);
     sb.from('social_profiles')
-      .select('id, nick, name, gender, city, bio, avatar_url, visibility, dm_policy, is_admin, created_at')
+      .select('id, nick, name, gender, city, bio, avatar_url, visibility, dm_policy, is_private, is_admin, created_at')
       .eq('id', userId)
       .maybeSingle()
       .then(function (res) {
@@ -1722,14 +2035,25 @@
   function postMenu(postId) {
     var post = getPost(postId);
     if (!post) return;
+    var isRepost = !!post.repostOf;
+    var target = isRepost ? post.repost : post;
     var canDelete = post.authorId === me.id || me.is_admin;
     var html = '';
     if (canDelete) {
-      html += '<button type="button" class="settings-row" data-act="delete-post" data-id="' + esc(postId) + '"><span>Удалить запись</span><span class="value">›</span></button>';
+      html += '<button type="button" class="settings-row" data-act="delete-post" data-id="' + esc(post.id) + '"><span>' + (isRepost ? 'Удалить репост' : 'Удалить запись') + '</span><span class="value">›</span></button>';
     }
-    html += '<button type="button" class="settings-row" data-act="report-post" data-id="' + esc(postId) + '"><span>Пожаловаться</span><span class="value">›</span></button>' +
-      '<button type="button" class="settings-row" data-act="open-user" data-id="' + esc(post.authorId) + '"><span>Открыть профиль</span><span class="value">›</span></button>';
-    openSheet('Запись', html);
+    if (post.authorId !== me.id) {
+      var repostId = isRepost ? (target ? target.id : '') : post.id;
+      if (repostId) {
+        html += '<button type="button" class="settings-row" data-act="repost" data-id="' + esc(repostId) + '"><span>Репостнуть к себе</span><span class="value">›</span></button>';
+      }
+    }
+    var reportId = isRepost ? (target ? target.id : '') : post.id;
+    if (reportId) {
+      html += '<button type="button" class="settings-row" data-act="report-post" data-id="' + esc(reportId) + '"><span>Пожаловаться</span><span class="value">›</span></button>';
+    }
+    html += '<button type="button" class="settings-row" data-act="open-user" data-id="' + esc(post.authorId) + '"><span>Открыть профиль</span><span class="value">›</span></button>';
+    openSheet(isRepost ? 'Репост' : 'Запись', html);
   }
 
   function reportSheet(kind, id, title) {
@@ -1752,6 +2076,142 @@
       if (res.error) { toast('Не удалось отправить жалобу'); return; }
       toast('Жалоба отправлена. Спасибо!');
     }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  // MARK: - Репосты, закрытый профиль, заявки на подписку
+
+  function refreshAfterRepost() {
+    if (state.view === 'feed') { loadFeed(true); return; }
+    if (state.view === 'profile') { state.profilePostsLoaded = false; render(); return; }
+    if (state.view === 'user') { state.userPostsLoaded = false; state.userPosts = []; render(); return; }
+    render();
+  }
+
+  function toggleRepost(originalId) {
+    if (!me || !originalId) return;
+    closeSheet();
+    var orig = getPost(originalId);
+    if (orig && orig.authorId === me.id) {
+      toast('Это ваша запись');
+      return;
+    }
+    sb.from('social_posts')
+      .select('id')
+      .eq('author_id', me.id)
+      .eq('repost_of', originalId)
+      .limit(1)
+      .then(function (res) {
+        if (res.error) { toast('Не удалось выполнить репост'); return; }
+        var existing = res.data && res.data[0];
+        if (existing) {
+          return sb.from('social_posts').delete().eq('id', existing.id).then(function (del) {
+            if (del.error) { toast('Не удалось убрать репост'); return; }
+            removePost(existing.id);
+            toast('Репост убран');
+            refreshAfterRepost();
+          });
+        }
+        return sb.from('social_posts')
+          .insert({ author_id: me.id, text: '', repost_of: originalId })
+          .select('id')
+          .single()
+          .then(function (ins) {
+            if (ins.error) {
+              var msg = ins.error.message || '';
+              if (/duplicate key/i.test(msg)) toast('Вы уже репостнули эту запись');
+              else if (/row-level security/i.test(msg)) toast('Нельзя репостнуть эту запись');
+              else toast('Не удалось репостнуть');
+              return;
+            }
+            toast('Репост у вас на странице');
+            refreshAfterRepost();
+          });
+      }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
+  function togglePrivate() {
+    if (!me || state.meBusy) return;
+    state.meBusy = true;
+    var next = !me.is_private;
+    sb.from('social_profiles').update({ is_private: next }).eq('id', me.id).select().single().then(function (res) {
+      state.meBusy = false;
+      if (res.error) { toast('Не удалось сохранить'); render(); return; }
+      me = res.data;
+      syncAccountProfile();
+      toast(next ? 'Профиль закрыт — новые подписчики после подтверждения' : 'Профиль открыт');
+      render();
+      if (!next) {
+        sb.from('social_follows').update({ status: 'accepted' }).eq('following_id', me.id).eq('status', 'pending').then(function () {
+          loadFollowRequests().then(function () { if (state.view === 'profile') render(); });
+          loadMyCounts();
+        }).catch(function () {});
+      }
+    }).catch(function () {
+      state.meBusy = false;
+      toast('Нет связи с сервером');
+    });
+  }
+
+  function openFollowRequests() {
+    var reqs = state.followRequests || [];
+    if (!reqs.length) {
+      openSheet('Заявки на подписку', '<p class="hint">Новых заявок нет.</p>');
+      return;
+    }
+    openSheet('Заявки на подписку', '<div class="social-center"><div class="progress-spinner"></div></div>');
+    var ids = reqs.map(function (r) { return r.follower_id; });
+    sb.from('social_profiles').select('id, nick, name, gender, avatar_url, is_private').in('id', ids).then(function (res) {
+      var profs = {};
+      (res.data || []).forEach(function (p) { profs[p.id] = p; });
+      var html = '';
+      for (var i = 0; i < ids.length; i++) {
+        var p = profs[ids[i]] || { id: ids[i], nick: '', name: 'Пользователь', gender: 'm' };
+        html += '<div class="account-row">' +
+          avatarHtml(p, 'sm') +
+          '<span class="account-text">' +
+            '<span class="account-name">' + esc(p.name || p.nick) + '</span>' +
+            '<span class="account-sub">@' + esc(p.nick) + '</span>' +
+          '</span>' +
+          '<span class="request-actions">' +
+            '<button type="button" class="btn small gold" data-act="follow-accept" data-id="' + esc(p.id) + '">Принять</button>' +
+            '<button type="button" class="btn small" data-act="follow-reject" data-id="' + esc(p.id) + '">Отклонить</button>' +
+          '</span>' +
+        '</div>';
+      }
+      openSheet('Заявки на подписку', html);
+    }).catch(function () {
+      openSheet('Заявки на подписку', '<p class="hint">Не удалось загрузить заявки.</p>');
+    });
+  }
+
+  function answerFollowRequest(userId, accept) {
+    var done = function (message) {
+      toast(message);
+      loadFollowRequests().then(function () {
+        if (state.view === 'profile') render();
+      });
+      loadMyCounts();
+      openFollowRequests();
+    };
+    if (accept) {
+      sb.from('social_follows')
+        .update({ status: 'accepted' })
+        .eq('follower_id', userId)
+        .eq('following_id', me.id)
+        .then(function (res) {
+          if (res.error) { toast('Не удалось принять заявку'); return; }
+          done('Подписчик добавлен');
+        }).catch(function () { toast('Нет связи с сервером'); });
+    } else {
+      sb.from('social_follows')
+        .delete()
+        .eq('follower_id', userId)
+        .eq('following_id', me.id)
+        .then(function (res) {
+          if (res.error) { toast('Не удалось отклонить заявку'); return; }
+          done('Заявка отклонена');
+        }).catch(function () { toast('Нет связи с сервером'); });
+    }
   }
 
   // MARK: - Admin panel
@@ -1882,7 +2342,7 @@
     state.admin.busy = true;
     if (state.view === 'admin') render();
     sb.from('social_posts')
-      .select('id, text, image_url, created_at, author_id, social_profiles!social_posts_author_id_fkey(nick, name)')
+      .select('id, text, image_url, repost_of, created_at, author_id, social_profiles!social_posts_author_id_fkey(nick, name)')
       .order('created_at', { ascending: false })
       .limit(50)
       .then(function (res) {
@@ -2015,7 +2475,7 @@
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var prof = p.social_profiles || {};
-      var text = p.text || (p.image_url ? '[фото]' : '[без текста]');
+      var text = p.text || (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]'));
       html += '<div class="card admin-row">' +
         '<div class="admin-row-head">' +
           '<span class="admin-row-name">' + esc(prof.name || prof.nick || 'Автор') + ' <span class="post-nick">@' + esc(prof.nick || '') + '</span></span>' +
@@ -2246,6 +2706,9 @@
       state.profilePostsLoaded = false;
       state.profileEdit = false;
       render();
+      loadFollowRequests().then(function () { if (state.view === 'profile') render(); });
+      loadMyCounts().then(function () { if (state.view === 'profile') render(); });
+      loadFollows().then(function () { if (state.view === 'profile') render(); });
     } else {
       render();
     }
@@ -2283,6 +2746,16 @@
     if (act === 'publish') { publishPost(); return; }
     if (act === 'load-more') { loadFeed(false); return; }
     if (act === 'like') { toggleLike(id); return; }
+    if (act === 'repost') { toggleRepost(id); return; }
+    if (act === 'toggle-private') { togglePrivate(); return; }
+    if (act === 'follow-requests') { openFollowRequests(); return; }
+    if (act === 'follow-accept') { answerFollowRequest(id, true); return; }
+    if (act === 'follow-reject') { answerFollowRequest(id, false); return; }
+    if (act === 'accounts') { openAccountsSheet(); return; }
+    if (act === 'accounts-noop') { return; }
+    if (act === 'switch-account') { switchAccount(id, false); return; }
+    if (act === 'add-account') { startAddAccount(); return; }
+    if (act === 'cancel-add-account') { cancelAddAccount(); return; }
     if (act === 'comments') { toggleComments(id); return; }
     if (act === 'send-comment') { sendComment(id); return; }
     if (act === 'delete-comment') { deleteComment(id, postId); return; }
@@ -2438,6 +2911,9 @@
     sb.auth.onAuthStateChange(function (event, sess) {
       // Работу с базой запускаем вне обработчика, чтобы не блокировать сессию Supabase.
       setTimeout(function () {
+        if (sess && sess.user && me && me.id === sess.user.id && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN')) {
+          saveAccountSession(sess, me);
+        }
         if (event === 'PASSWORD_RECOVERY') {
           state.recoveryMode = true;
           state.ready = true;
