@@ -4,8 +4,6 @@
   var CFG = window.YAHYA_SOCIAL_CONFIG || {};
   var LOCAL_KEY = 'yahyaSocialConfig';
   var ACCOUNTS_KEY = 'yahyaSocialAccounts';
-  var SHARE_DB = 'yahya-share';
-  var SHARE_STORE = 'pending';
   var SHARE_FALLBACK_KEY = 'yahyaCommunityShare';
   var PAGE_LIMIT = 20;
   var VIDEO_MAX_SECONDS = 60;
@@ -3502,74 +3500,47 @@
     return !!rec && (!rec.ts || Date.now() - rec.ts < 24 * 3600 * 1000);
   }
 
-  function readPendingLocal() {
+  function readPendingCommunity() {
     try {
       var raw = localStorage.getItem(SHARE_FALLBACK_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch (e) {}
-    return null;
-  }
-
-  function loadPendingCommunity() {
-    return new Promise(function (resolve) {
-      if (!window.indexedDB) { resolve(null); return; }
-      var req;
-      try { req = window.indexedDB.open(SHARE_DB, 1); } catch (e) { resolve(null); return; }
-      req.onupgradeneeded = function () {
-        var db = req.result;
-        if (db.objectStoreNames && !db.objectStoreNames.contains(SHARE_STORE)) db.createObjectStore(SHARE_STORE);
-      };
-      req.onerror = function () { resolve(null); };
-      req.onsuccess = function () {
-        var db = req.result;
-        try {
-          if (!db.objectStoreNames.contains(SHARE_STORE)) { db.close(); resolve(null); return; }
-          var tx = db.transaction(SHARE_STORE, 'readonly');
-          var rq = tx.objectStore(SHARE_STORE).get('community');
-          rq.onsuccess = function () { db.close(); resolve(rq.result || null); };
-          rq.onerror = function () { db.close(); resolve(null); };
-        } catch (e) {
-          try { db.close(); } catch (e2) {}
-          resolve(null);
-        }
-      };
-    }).then(function (rec) {
-      if (pendingFresh(rec)) return rec;
-      var local = readPendingLocal();
-      return pendingFresh(local) ? local : null;
-    });
+      if (!raw) return null;
+      var rec = JSON.parse(raw);
+      return pendingFresh(rec) ? rec : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function clearPendingCommunity() {
     pendingCommunity = null;
     try { localStorage.removeItem(SHARE_FALLBACK_KEY); } catch (e) {}
-    if (!window.indexedDB) return;
+  }
+
+  function dataUrlToBlob(dataUrl) {
     try {
-      var req = window.indexedDB.open(SHARE_DB, 1);
-      req.onsuccess = function () {
-        var db = req.result;
-        try {
-          if (!db.objectStoreNames.contains(SHARE_STORE)) { db.close(); return; }
-          var tx = db.transaction(SHARE_STORE, 'readwrite');
-          tx.objectStore(SHARE_STORE).delete('community');
-          tx.oncomplete = function () { db.close(); };
-          tx.onerror = function () { db.close(); };
-        } catch (e) {
-          try { db.close(); } catch (e2) {}
-        }
-      };
-    } catch (e) {}
+      var parts = String(dataUrl).split(',');
+      if (parts.length < 2) return null;
+      var m = /^data:([^;]+)/.exec(parts[0]);
+      var mime = m ? m[1] : 'image/jpeg';
+      var bin = atob(parts[1]);
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: mime });
+    } catch (e) {
+      return null;
+    }
   }
 
   function applyPendingCommunity() {
     if (!pendingCommunity || !me) return false;
     var rec = pendingCommunity;
     clearPendingCommunity();
-    if (rec.image && typeof Blob !== 'undefined' && rec.image instanceof Blob) {
+    var blob = rec.image ? dataUrlToBlob(rec.image) : null;
+    if (blob) {
       if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
       if (state.composeVideo && state.composeVideo.url) URL.revokeObjectURL(state.composeVideo.url);
       state.composeVideo = null;
-      state.composeImage = { blob: rec.image, url: URL.createObjectURL(rec.image) };
+      state.composeImage = { blob: blob, url: URL.createObjectURL(blob) };
     }
     if (rec.text) state.composeText = String(rec.text).slice(0, 4000);
     state.view = 'feed';
@@ -3627,9 +3598,8 @@
 
   function init() {
     bindGlobal();
-    loadPendingCommunity().then(function (rec) {
-      pendingCommunity = rec;
-    }).catch(function () {}).then(bootSocial);
+    pendingCommunity = readPendingCommunity();
+    bootSocial();
   }
 
   if (document.readyState === 'loading') {

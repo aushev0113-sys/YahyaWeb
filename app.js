@@ -1822,35 +1822,7 @@
 
   // MARK: - Публикация в сообщество
 
-  var SHARE_DB = 'yahya-share';
-  var SHARE_STORE = 'pending';
   var SHARE_FALLBACK_KEY = 'yahyaCommunityShare';
-
-  function openShareDb() {
-    return new Promise(function (resolve, reject) {
-      if (!window.indexedDB) { reject(new Error('no-idb')); return; }
-      var req;
-      try { req = window.indexedDB.open(SHARE_DB, 1); } catch (e) { reject(e); return; }
-      req.onupgradeneeded = function () {
-        var db = req.result;
-        if (db.objectStoreNames && !db.objectStoreNames.contains(SHARE_STORE)) db.createObjectStore(SHARE_STORE);
-      };
-      req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error || new Error('idb')); };
-    });
-  }
-
-  function savePendingCommunity(record) {
-    return openShareDb().then(function (db) {
-      return new Promise(function (resolve, reject) {
-        var tx = db.transaction(SHARE_STORE, 'readwrite');
-        tx.objectStore(SHARE_STORE).put(record, 'community');
-        tx.oncomplete = function () { db.close(); resolve(true); };
-        tx.onerror = function () { db.close(); reject(tx.error || new Error('tx')); };
-        tx.onabort = function () { db.close(); reject(tx.error || new Error('abort')); };
-      });
-    });
-  }
 
   function communityShareText(kind, item) {
     if (kind === 'hadith') {
@@ -1883,15 +1855,15 @@
       if (logo) {
         ctx.save();
         ctx.beginPath();
-        ctx.arc(540, 132, 58, 0, Math.PI * 2);
+        ctx.arc(540, 140, 52, 0, Math.PI * 2);
         ctx.closePath();
         ctx.clip();
-        ctx.drawImage(logo, 482, 74, 116, 116);
+        ctx.drawImage(logo, 488, 88, 104, 104);
         ctx.restore();
         ctx.strokeStyle = 'rgba(233,195,117,0.6)';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(540, 132, 58, 0, Math.PI * 2);
+        ctx.arc(540, 140, 52, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -1977,24 +1949,19 @@
   function shareToCommunity(kind, item) {
     toast('Готовим карточку для сообщества…');
     var text = communityShareText(kind, item);
-    var record = { text: text, image: null, ts: Date.now() };
-    try { localStorage.removeItem(SHARE_FALLBACK_KEY); } catch (e) {}
-    var cardPromise = new Promise(function (resolve) {
-      createCommunityCanvas(kind, item).then(function (canvas) {
-        if (!canvas || !canvas.toBlob) { resolve(null); return; }
-        canvas.toBlob(function (blob) { resolve(blob || null); }, 'image/jpeg', 0.92);
-      }).catch(function () { resolve(null); });
-    });
-    cardPromise.then(function (blob) {
-      if (blob) record.image = blob;
-      return savePendingCommunity(record).catch(function () {
-        try {
-          localStorage.setItem(SHARE_FALLBACK_KEY, JSON.stringify({ text: text, ts: record.ts }));
-        } catch (e) {}
-      });
-    }).then(function () {
+    createCommunityCanvas(kind, item).then(function (canvas) {
+      var image = null;
+      try {
+        if (canvas && canvas.toDataURL) image = canvas.toDataURL('image/jpeg', 0.92);
+      } catch (e) { image = null; }
+      try {
+        localStorage.setItem(SHARE_FALLBACK_KEY, JSON.stringify({ text: text, image: image, ts: Date.now() }));
+      } catch (e) {
+        try { localStorage.setItem(SHARE_FALLBACK_KEY, JSON.stringify({ text: text, ts: Date.now() })); } catch (e2) {}
+      }
       window.location.href = 'social.html';
-    }, function () {
+    }).catch(function () {
+      try { localStorage.setItem(SHARE_FALLBACK_KEY, JSON.stringify({ text: text, ts: Date.now() })); } catch (e) {}
       window.location.href = 'social.html';
     });
   }
