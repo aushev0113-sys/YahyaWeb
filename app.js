@@ -172,7 +172,7 @@
     }
   ];
 
-  var FEATURED_AYATS = [
+  var QURAN_AYATS = [
     {
       key: 'ayat:78:8',
       sura: 78,
@@ -194,9 +194,9 @@
     }
   ];
 
-  function findFeaturedAyat(key) {
-    for (var i = 0; i < FEATURED_AYATS.length; i++) {
-      if (FEATURED_AYATS[i].key === key) return FEATURED_AYATS[i];
+  function findQuranAyah(key) {
+    for (var i = 0; i < QURAN_AYATS.length; i++) {
+      if (QURAN_AYATS[i].key === key) return QURAN_AYATS[i];
     }
     return null;
   }
@@ -927,7 +927,7 @@
     }
     stopAudio();
     if (key.indexOf('ayat:') === 0) {
-      var featured = findFeaturedAyat(key);
+      var featured = findQuranAyah(key);
       if (!featured) return;
       var ayatUrls = [];
       if (featured.localAudio) {
@@ -1182,6 +1182,7 @@
     else if (state.tab === 'favorites') renderFavorites(view);
     else if (state.tab === 'help') renderHelp(view);
     else if (state.tab === 'azkar') renderAzkar(view);
+    else if (state.tab === 'quran') renderQuran(view);
     else if (state.tab === 'prayer') renderPrayer(view);
     else if (state.tab === 'qibla') renderQibla(view);
     else if (state.tab === 'hadiths') renderHadiths(view);
@@ -1882,29 +1883,6 @@
     if (!list) return;
     var favs = getDuaFavs();
     var query = norm(state.duaQuery);
-    var featured = '';
-    for (var fa = 0; fa < FEATURED_AYATS.length; fa++) {
-      var featuredAyat = FEATURED_AYATS[fa];
-      var ayatHaystack = norm([
-        featuredAyat.arabic,
-        featuredAyat.transcription,
-        featuredAyat.translation,
-        featuredAyat.source
-      ].join(' '));
-      if (state.duaFavOnly || (query && ayatHaystack.indexOf(query) === -1)) continue;
-      featured +=
-        '<div class="card ayat-card">' +
-          '<p class="eyebrow">Аят из Корана</p>' +
-          '<p class="ayat-arabic">' + esc(featuredAyat.arabic) + '</p>' +
-          '<p class="ayat-transcription">' + esc(featuredAyat.transcription) + '</p>' +
-          '<p class="ayat-translation">' + esc(featuredAyat.translation) + '</p>' +
-          '<p class="card-source">' + esc(featuredAyat.source) + '</p>' +
-          '<div class="card-actions">' +
-            '<button type="button" class="btn small gold" data-listen="' + esc(featuredAyat.key) + '">' + ICONS.play + '<span>Слушать</span></button>' +
-            '<button type="button" class="btn small" data-dua-ayat-share="' + fa + '">' + ICONS.story + '<span>Поделиться</span></button>' +
-          '</div>' +
-        '</div>';
-    }
     var html = '';
     for (var i = 0; i < state.duas.length; i++) {
       var dua = state.duas[i];
@@ -1925,20 +1903,12 @@
           '</div>' +
         '</div>';
     }
-    if (!html && !featured) {
+    if (!html) {
       html = '<div class="empty">' + (state.duaFavOnly ? 'В избранном пока пусто. Отметьте дуа сердечком.' : 'Ничего не найдено.') + '</div>';
     }
-    list.innerHTML = featured + html;
+    list.innerHTML = html;
     bindListenButtons(list);
     bindDuaToggles(list, renderDuaList);
-    var ayatShares = list.querySelectorAll('[data-dua-ayat-share]');
-    for (var ash = 0; ash < ayatShares.length; ash++) {
-      ayatShares[ash].addEventListener('click', function (event) {
-        var index = Number(event.currentTarget.getAttribute('data-dua-ayat-share'));
-        var ayat = FEATURED_AYATS[index];
-        if (ayat) shareStory('dua', ayat);
-      });
-    }
     var shareButtons = list.querySelectorAll('[data-dua-share]');
     for (var s = 0; s < shareButtons.length; s++) {
       shareButtons[s].addEventListener('click', function (event) {
@@ -2237,6 +2207,57 @@
     }
   }
 
+  // MARK: - Quran screen
+
+  function renderQuran(root) {
+    var cards = '';
+    for (var i = 0; i < QURAN_AYATS.length; i++) {
+      var ayat = QURAN_AYATS[i];
+      cards +=
+        '<div class="card ayat-card">' +
+          '<p class="eyebrow">Аят из Корана</p>' +
+          '<p class="ayat-arabic">' + esc(ayat.arabic) + '</p>' +
+          '<p class="ayat-transcription">' + esc(ayat.transcription) + '</p>' +
+          '<p class="ayat-translation">' + esc(ayat.translation) + '</p>' +
+          '<p class="card-source">' + esc(ayat.source) + '</p>' +
+          '<div class="card-actions">' +
+            '<button type="button" class="btn small gold" data-listen="' + esc(ayat.key) + '">' + ICONS.play + '<span>Слушать</span></button>' +
+            '<button type="button" class="btn small" data-quran-share="' + i + '">' + ICONS.story + '<span>Поделиться</span></button>' +
+          '</div>' +
+        '</div>';
+    }
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" id="quranBackBtn" aria-label="Назад">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>' +
+        '<h1>Коран</h1>' +
+      '</div>' +
+      '<div class="card">' +
+        '<p class="card-text muted">Аяты из Корана с арабским текстом, транскрипцией, переводом, озвучкой и карточками для сторис.</p>' +
+      '</div>' +
+      '<div id="quranList" class="list">' + cards + '</div>';
+
+    var back = document.getElementById('quranBackBtn');
+    if (back) {
+      back.addEventListener('click', function () {
+        state.tab = state.prevTab || 'settings';
+        render();
+      });
+    }
+    var list = document.getElementById('quranList');
+    if (!list) return;
+    bindListenButtons(list);
+    var shareButtons = list.querySelectorAll('[data-quran-share]');
+    for (var s = 0; s < shareButtons.length; s++) {
+      shareButtons[s].addEventListener('click', function (event) {
+        var index = Number(event.currentTarget.getAttribute('data-quran-share'));
+        var ayat = QURAN_AYATS[index];
+        if (ayat) shareStory('dua', ayat);
+      });
+    }
+  }
+
   // MARK: - Azkar screen
 
   function azkarForPeriod(period) {
@@ -2489,6 +2510,11 @@
       tab: 'duas'
     },
     {
+      title: 'Коран',
+      description: 'Аяты из Корана с арабским текстом, транскрипцией, переводом, озвучкой и карточками для сторис.',
+      tab: 'quran'
+    },
+    {
       title: 'Тасбих',
       description: 'Счётчик зикра с целью 33, 99 и режимом «После намаза · 33 / 33 / 34».',
       tab: 'tasbih'
@@ -2627,7 +2653,7 @@
       'Азан в момент намаза и прослушивание азана',
       'Хадисы дня и избранное',
       'Дуа из Корана и сунны с транскрипцией',
-      'Аяты 78:8 и 2:183 и прослушивание дуа и аятов',
+      'Раздел «Коран»: аяты 78:8 и 2:183 с озвучкой',
       'Тасбих со счётчиком',
       'Азкары утра и вечера со счётчиком',
       'Кибла: компас и мечети рядом',
@@ -2637,6 +2663,7 @@
       'Спонсоры и помощь Безликим'
     ];
     var aboutChanges = [
+      'Отдельный раздел «Коран» с аятами 78:8 и 2:183',
       'Аят 2:183 «Аль-Бакара» в разделе «Дуа» с озвучкой',
       'Азкары утра и вечера со счётчиком и напоминанием',
       'Фирменные цвета иконок Instagram и WhatsApp',
@@ -2679,6 +2706,9 @@
           '</button>' +
           '<button type="button" class="settings-row" id="settingsAzkar">' +
             '<span>Азкары утра и вечера</span><span class="value">›</span>' +
+          '</button>' +
+          '<button type="button" class="settings-row" id="settingsQuran">' +
+            '<span>Коран</span><span class="value">›</span>' +
           '</button>' +
         '</div>' +
       '</div>' +
@@ -2788,6 +2818,14 @@
       azkarRow.addEventListener('click', function () {
         state.prevTab = 'settings';
         state.tab = 'azkar';
+        render();
+      });
+    }
+    var quranRow = document.getElementById('settingsQuran');
+    if (quranRow) {
+      quranRow.addEventListener('click', function () {
+        state.prevTab = 'settings';
+        state.tab = 'quran';
         render();
       });
     }
