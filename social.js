@@ -542,7 +542,7 @@
           '<li>Создайте бесплатный проект на <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>.</li>' +
           '<li>В проекте откройте <b>SQL Editor → New query</b>, вставьте файл <a href="supabase/schema.sql" target="_blank" rel="noopener">schema.sql</a>, нажмите <b>Run</b>. <button type="button" class="btn small" data-act="copy-schema">Скопировать SQL</button></li>' +
           '<li>В <b>Authentication → Sign In / Providers → Email</b> выключите <b>Confirm email</b>, чтобы регистрация была без письма.</li>' +
-          '<li>В <b>Settings → API</b> скопируйте <b>Project URL</b> и <b>anon public key</b>.</li>' +
+          '<li>Нажмите <b>Connect</b> (или <b>Settings → API</b>) и скопируйте <b>Project URL</b> и <b>Publishable key</b> (anon public key).</li>' +
         '</ol>' +
         '<p class="hint">Впишите их в файл <code>data/social-config.js</code> — или в поля ниже, тогда соцсеть откроется на этом устройстве.</p>' +
       '</div>' +
@@ -550,7 +550,7 @@
         '<p class="eyebrow">Подключение</p>' +
         '<div class="form-stack">' +
           '<input class="social-input" id="setupUrl" type="url" placeholder="Project URL: https://xxxx.supabase.co" autocomplete="off" autocapitalize="off" value="' + esc(saved.url || '') + '">' +
-          '<input class="social-input" id="setupKey" type="text" placeholder="anon public key" autocomplete="off" autocapitalize="off" value="' + esc(saved.key || '') + '">' +
+          '<input class="social-input" id="setupKey" type="text" placeholder="Publishable key (anon)" autocomplete="off" autocapitalize="off" value="' + esc(saved.key || '') + '">' +
           '<button type="button" class="btn gold" data-act="setup-save" style="width:100%">Подключить</button>' +
         '</div>' +
       '</div>';
@@ -997,7 +997,7 @@
     };
   }
 
-  var POST_FIELDS = 'id, author_id, text, image_url, created_at, social_profiles(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
+  var POST_FIELDS = 'id, author_id, text, image_url, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
 
   function loadFeed(reset) {
     if (state.feedBusy || !me) return;
@@ -1105,7 +1105,7 @@
 
   function loadComments(postId) {
     sb.from('social_comments')
-      .select('id, post_id, author_id, text, created_at, social_profiles(nick, name, avatar_url)')
+      .select('id, post_id, author_id, text, created_at, social_profiles!social_comments_author_id_fkey(nick, name, avatar_url)')
       .eq('post_id', postId)
       .order('created_at', { ascending: true })
       .limit(100)
