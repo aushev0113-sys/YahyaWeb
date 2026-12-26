@@ -611,6 +611,77 @@ a.icon-btn {
   min-height: 140px;
 }
 
+.search-field {
+  border-radius: 999px;
+}
+
+.search-tabs {
+  width: 100%;
+}
+
+.search-tabs button {
+  flex: 1 1 50%;
+  text-align: center;
+}
+
+.search-post-row,
+.search-person-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.search-post-text,
+.search-person-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.search-post-author {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-post-line {
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.search-post-line.muted {
+  color: var(--muted);
+}
+
+.search-person-name {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-person-nick {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .post-comments {
   display: flex;
   flex-direction: column;

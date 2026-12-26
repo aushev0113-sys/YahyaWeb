@@ -64,6 +64,7 @@
   var mentionStart = 0;
   var mentionEnd = 0;
   var mentionCache = {};
+  var searchTimer = null;
 
   var state = {
     ready: false,
@@ -130,6 +131,13 @@
     bookmarksLoaded: false,
     bookmarksBusy: false,
     bookmarksQuery: '',
+    searchQuery: '',
+    searchTab: 'posts',
+    searchPosts: [],
+    searchPeople: [],
+    searchBusy: false,
+    searchLoaded: true,
+    searchSeq: 0,
     admin: { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] }
   };
 
@@ -601,6 +609,17 @@
     state.bookmarksLoaded = false;
     state.bookmarksBusy = false;
     state.bookmarksQuery = '';
+    state.searchQuery = '';
+    state.searchTab = 'posts';
+    state.searchPosts = [];
+    state.searchPeople = [];
+    state.searchBusy = false;
+    state.searchLoaded = true;
+    state.searchSeq = 0;
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
     pendingPostFocus = null;
     state.prevView = 'feed';
     state.admin = { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] };
@@ -820,7 +839,7 @@
     else if (state.view === 'people') activeTab = 'people';
     else if (state.view === 'chats' || state.view === 'chat') activeTab = 'chats';
     else if (state.view === 'profile' || state.view === 'admin' || state.view === 'settings' || state.view === 'bookmarks') activeTab = 'profile';
-    else if (state.view === 'notifications') {
+    else if (state.view === 'notifications' || state.view === 'search') {
       var pv = state.prevView;
       activeTab = pv === 'people' ? 'people' : (pv === 'chats' || pv === 'chat' ? 'chats' : (pv === 'profile' || pv === 'settings' || pv === 'admin' || pv === 'user' ? 'profile' : 'feed'));
     }
@@ -847,6 +866,7 @@
     if (state.view === 'user') { renderUser(root); return; }
     if (state.view === 'admin') { renderAdmin(root); return; }
     if (state.view === 'notifications') { renderNotifications(root); return; }
+    if (state.view === 'search') { renderSearch(root); return; }
     renderFeed(root);
   }
 
@@ -4288,6 +4308,8 @@
   function updateBell(signedIn) {
     var bell = $('socialBell');
     if (bell) bell.hidden = !signedIn;
+    var searchBtn = $('socialSearchBtn');
+    if (searchBtn) searchBtn.hidden = !signedIn;
     if (signedIn) {
       updateNotifBadge();
     } else {
@@ -4755,6 +4777,160 @@
     loadBookmarks();
   }
 
+  // MARK: - Поиск по сообществу
+
+  function searchPostRow(post) {
+    var a = post.author || {};
+    var text = post.text || (post.videoUrl ? 'Запись с видео' : (post.imageUrl ? 'Запись с фото' : 'Запись без текста'));
+    return '<button type="button" class="card search-post-row" data-act="open-search-post" data-id="' + esc(post.id) + '">' +
+      avatarHtml(a, 'sm') +
+      '<span class="search-post-text">' +
+        '<span class="search-post-author">' + esc(a.name || a.nick || 'Пользователь') + (a.nick ? ' · @' + esc(a.nick) : '') + ' · ' + esc(timeAgo(post.createdAt)) + '</span>' +
+        '<span class="search-post-line' + (post.text ? '' : ' muted') + '">' + esc(text) + '</span>' +
+      '</span>' +
+    '</button>';
+  }
+
+  function searchPersonRow(p) {
+    return '<button type="button" class="card search-person-row" data-act="open-user" data-id="' + esc(p.id) + '">' +
+      avatarHtml(p, 'md') +
+      '<span class="search-person-text">' +
+        '<span class="search-person-name">' + esc(p.name || p.nick) + '</span>' +
+        '<span class="search-person-nick">@' + esc(p.nick) + '</span>' +
+      '</span>' +
+    '</button>';
+  }
+
+  function searchResultsHtml() {
+    var q = String(state.searchQuery || '').trim();
+    if (!q) {
+      return '<div class="social-empty"><p class="hint">Введите запрос для поиска</p></div>';
+    }
+    if (state.searchBusy && !state.searchLoaded) {
+      return '<div class="social-center"><div class="progress-spinner"></div></div>';
+    }
+    if (state.searchTab === 'people') {
+      var people = state.searchPeople || [];
+      if (!people.length) return '<div class="social-empty"><p class="hint">Ничего не найдено</p></div>';
+      var out = '';
+      for (var i = 0; i < people.length; i++) out += searchPersonRow(people[i]);
+      return out;
+    }
+    var posts = state.searchPosts || [];
+    if (!posts.length) return '<div class="social-empty"><p class="hint">Ничего не найдено</p></div>';
+    var html = '';
+    for (var j = 0; j < posts.length; j++) html += searchPostRow(posts[j]);
+    return html;
+  }
+
+  function renderSearchResults() {
+    var el = $('searchResults');
+    if (el) el.innerHTML = searchResultsHtml();
+  }
+
+  function renderSearch(root) {
+    root.innerHTML =
+      '<div class="view-head">' +
+        '<button type="button" class="icon-btn plain" data-act="search-back" aria-label="Назад">' + ICON.back + '</button>' +
+        '<h1>Поиск</h1>' +
+      '</div>' +
+      '<input class="social-input search-field" id="searchInput" type="search" placeholder="Поиск по записям и людям" autocomplete="off" value="' + esc(state.searchQuery) + '">' +
+      '<div class="segmented search-tabs">' +
+        '<button type="button" data-act="search-tab" data-v="posts" class="' + (state.searchTab === 'posts' ? 'active' : '') + '">Записи</button>' +
+        '<button type="button" data-act="search-tab" data-v="people" class="' + (state.searchTab === 'people' ? 'active' : '') + '">Люди</button>' +
+      '</div>' +
+      '<div class="social-list" id="searchResults">' + searchResultsHtml() + '</div>';
+  }
+
+  function runSearch() {
+    if (!me) return;
+    var q = String(state.searchQuery || '').trim();
+    var seq = ++state.searchSeq;
+    if (!q) {
+      state.searchPosts = [];
+      state.searchPeople = [];
+      state.searchBusy = false;
+      state.searchLoaded = true;
+      renderSearchResults();
+      return;
+    }
+    state.searchBusy = true;
+    state.searchLoaded = false;
+    renderSearchResults();
+    if (state.searchTab === 'posts') {
+      sb.from('social_posts')
+        .select('id, author_id, text, image_url, repost_of, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url)')
+        .ilike('text', '%' + q + '%')
+        .order('created_at', { ascending: false })
+        .limit(30)
+        .then(function (res) {
+          if (seq !== state.searchSeq) return;
+          state.searchBusy = false;
+          state.searchLoaded = true;
+          state.searchPosts = res && !res.error ? (res.data || []).map(mapPost) : [];
+          renderSearchResults();
+        }).catch(function () {
+          if (seq !== state.searchSeq) return;
+          state.searchBusy = false;
+          state.searchLoaded = true;
+          state.searchPosts = [];
+          renderSearchResults();
+        });
+      return;
+    }
+    var pat = '%' + q + '%';
+    var qNick = sb.from('social_profiles').select('id, nick, name, gender, avatar_url').ilike('nick', pat).order('nick', { ascending: true }).limit(30);
+    var qName = sb.from('social_profiles').select('id, nick, name, gender, avatar_url').ilike('name', pat).order('nick', { ascending: true }).limit(30);
+    Promise.all([qNick, qName]).then(function (out) {
+      if (seq !== state.searchSeq) return;
+      state.searchBusy = false;
+      state.searchLoaded = true;
+      var rows = [];
+      if (out[0] && !out[0].error) rows = rows.concat(out[0].data || []);
+      if (out[1] && !out[1].error) rows = rows.concat(out[1].data || []);
+      var seen = {};
+      var list = [];
+      rows.forEach(function (p) {
+        if (!p || !p.id || seen[p.id]) return;
+        seen[p.id] = true;
+        list.push(p);
+      });
+      list.sort(function (a, b) { return String(a.nick || '').localeCompare(String(b.nick || '')); });
+      state.searchPeople = list.slice(0, 30);
+      renderSearchResults();
+    }).catch(function () {
+      if (seq !== state.searchSeq) return;
+      state.searchBusy = false;
+      state.searchLoaded = true;
+      state.searchPeople = [];
+      renderSearchResults();
+    });
+  }
+
+  function openSearch() {
+    if (!me) return;
+    if (state.view !== 'search') state.prevView = state.view;
+    state.view = 'search';
+    state.searchQuery = '';
+    state.searchTab = 'posts';
+    state.searchPosts = [];
+    state.searchPeople = [];
+    state.searchBusy = false;
+    state.searchLoaded = true;
+    state.searchSeq++;
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+    render();
+    var input = $('searchInput');
+    if (input) {
+      setTimeout(function () {
+        try { input.focus(); } catch (e) {}
+      }, 80);
+    }
+  }
+
   // MARK: - Events
 
   function onClick(ev) {
@@ -4766,6 +4942,39 @@
     if (act === 'setup-save') { saveSetup(); return; }
     if (act === 'copy-schema') { copySchema(); return; }
     if (act === 'open-notifications') { openNotifications(); return; }
+    if (act === 'open-search') { openSearch(); return; }
+    if (act === 'search-back') {
+      if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+      }
+      state.searchSeq++;
+      state.view = state.prevView && state.prevView !== 'search' ? state.prevView : 'feed';
+      render();
+      if (state.view === 'chat' && state.activeChatId) {
+        loadMessages(false);
+        startChatPolling();
+      }
+      return;
+    }
+    if (act === 'search-tab') {
+      var stab = el.getAttribute('data-v') === 'people' ? 'people' : 'posts';
+      if (stab === state.searchTab) return;
+      state.searchTab = stab;
+      render();
+      if (String(state.searchQuery || '').trim()) {
+        if (searchTimer) {
+          clearTimeout(searchTimer);
+          searchTimer = null;
+        }
+        runSearch();
+      }
+      return;
+    }
+    if (act === 'open-search-post') {
+      openPostFromNotification(id);
+      return;
+    }
     if (act === 'open-bookmarks') { openBookmarks(); return; }
     if (act === 'bookmarks-back') { state.view = 'settings'; state.profileEdit = false; render(); return; }
     if (act === 'bookmark') { toggleBookmark(id); return; }
@@ -4927,6 +5136,30 @@
     }
     if (t.id.indexOf('commentInput-') === 0) {
       maybeShowMentions(t);
+      return;
+    }
+    if (t.id === 'searchInput') {
+      state.searchQuery = t.value;
+      state.searchSeq++;
+      if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = null;
+      }
+      if (!t.value.trim()) {
+        state.searchPosts = [];
+        state.searchPeople = [];
+        state.searchBusy = false;
+        state.searchLoaded = true;
+        renderSearchResults();
+        return;
+      }
+      state.searchBusy = true;
+      state.searchLoaded = false;
+      renderSearchResults();
+      searchTimer = setTimeout(function () {
+        searchTimer = null;
+        runSearch();
+      }, 280);
       return;
     }
     if (t.id === 'bookmarksSearch') {
