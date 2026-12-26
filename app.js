@@ -1076,36 +1076,56 @@
       ctx.fillText('МУСУЛЬМАНСКИЙ ПОМОЩНИК', 540, 392);
 
       var sans = '-apple-system, "SF Pro Text", Arial, sans-serif';
-      var blocks = [];
-      if (kind === 'dua') {
-        if (item.arabic) blocks.push({ text: item.arabic, font: '600 50px "Geeza Pro", "Noto Naskh Arabic", serif', color: '#ffffff', lineHeight: 84, gap: 0, rtl: true });
-        if (item.transcription) blocks.push({ text: item.transcription, font: 'italic 500 30px ' + sans, color: '#e9c375', lineHeight: 44, gap: 22 });
-        if (item.translation) blocks.push({ text: item.translation, font: '500 38px ' + sans, color: '#f4f1ea', lineHeight: 56, gap: 22 });
-        if (item.source) blocks.push({ text: item.source, font: '600 28px ' + sans, color: '#e9c375', lineHeight: 40, gap: 30 });
-      } else {
-        var extra = state.extras[item.index];
-        if (extra) {
-          if (extra.arabic) blocks.push({ text: extra.arabic, font: '600 46px "Geeza Pro", "Noto Naskh Arabic", serif', color: '#ffffff', lineHeight: 78, gap: 0, rtl: true });
-          if (extra.transcription) blocks.push({ text: extra.transcription, font: 'italic 500 28px ' + sans, color: '#e9c375', lineHeight: 42, gap: 18 });
-          blocks.push({ text: item.text, font: '500 40px ' + sans, color: '#f4f1ea', lineHeight: 60, gap: 22 });
+      var arabicFont = '"Geeza Pro", "Noto Naskh Arabic", serif';
+      var maxWidth = 860;
+      var top = 450;
+      var bottom = 1720;
+
+      function buildBlocks(scale) {
+        var list = [];
+        if (kind === 'dua') {
+          if (item.arabic) list.push({ text: item.arabic, font: '600 ' + Math.round(50 * scale) + 'px ' + arabicFont, color: '#ffffff', lineHeight: Math.round(84 * scale), gap: 0, rtl: true });
+          if (item.transcription) list.push({ text: item.transcription, font: 'italic 500 ' + Math.round(30 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(44 * scale), gap: Math.round(22 * scale) });
+          if (item.translation) list.push({ text: item.translation, font: '500 ' + Math.round(38 * scale) + 'px ' + sans, color: '#f4f1ea', lineHeight: Math.round(56 * scale), gap: Math.round(22 * scale) });
+          if (item.source) list.push({ text: item.source, font: '600 ' + Math.round(28 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(40 * scale), gap: Math.round(30 * scale) });
         } else {
-          blocks.push({ text: item.text, font: '500 42px ' + sans, color: '#f4f1ea', lineHeight: 64, gap: 0 });
+          var extra = state.extras[item.index];
+          if (extra) {
+            if (extra.arabic) list.push({ text: extra.arabic, font: '600 ' + Math.round(46 * scale) + 'px ' + arabicFont, color: '#ffffff', lineHeight: Math.round(78 * scale), gap: 0, rtl: true });
+            if (extra.transcription) list.push({ text: extra.transcription, font: 'italic 500 ' + Math.round(28 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(42 * scale), gap: Math.round(18 * scale) });
+            list.push({ text: item.text, font: '500 ' + Math.round(40 * scale) + 'px ' + sans, color: '#f4f1ea', lineHeight: Math.round(60 * scale), gap: Math.round(22 * scale) });
+          } else {
+            list.push({ text: item.text, font: '500 ' + Math.round(42 * scale) + 'px ' + sans, color: '#f4f1ea', lineHeight: Math.round(64 * scale), gap: 0 });
+          }
+          list.push({ text: hadithSource(item.text), font: '600 ' + Math.round(28 * scale) + 'px ' + sans, color: '#e9c375', lineHeight: Math.round(40 * scale), gap: Math.round(30 * scale) });
         }
-        blocks.push({ text: hadithSource(item.text), font: '600 28px ' + sans, color: '#e9c375', lineHeight: 40, gap: 30 });
+        return list;
       }
 
-      var maxWidth = 860;
-      var prepared = [];
-      var totalHeight = 0;
-      for (var b = 0; b < blocks.length; b++) {
-        var block = blocks[b];
-        ctx.font = block.font;
-        var lines = wrapLines(ctx, block.text, maxWidth);
-        prepared.push({ block: block, lines: lines });
-        totalHeight += block.gap + lines.length * block.lineHeight;
+      function prepare(scale) {
+        var blocks = buildBlocks(scale);
+        var prepared = [];
+        var totalHeight = 0;
+        for (var b = 0; b < blocks.length; b++) {
+          var block = blocks[b];
+          ctx.font = block.font;
+          var lines = wrapLines(ctx, block.text, maxWidth);
+          prepared.push({ block: block, lines: lines });
+          totalHeight += block.gap + lines.length * block.lineHeight;
+        }
+        return { prepared: prepared, totalHeight: totalHeight };
       }
-      var top = 450;
-      var bottom = 1740;
+
+      var scale = 1;
+      var layout = prepare(scale);
+      var available = bottom - top;
+      while (scale > 0.5 && layout.totalHeight > available) {
+        scale -= 0.04;
+        layout = prepare(scale);
+      }
+      var prepared = layout.prepared;
+      var totalHeight = layout.totalHeight;
+      var isLong = scale < 0.999 || totalHeight > available * 0.82;
       var startY = top + Math.max(0, (bottom - top - totalHeight) / 2);
       var y = startY;
       for (var p = 0; p < prepared.length; p++) {
@@ -1125,9 +1145,11 @@
       ctx.fillStyle = 'rgba(233,195,117,0.9)';
       ctx.font = '700 30px -apple-system, "SF Pro Text", Arial, sans-serif';
       ctx.fillText('@yahya.namaz.app', 540, 1782);
-      ctx.fillStyle = 'rgba(244,241,234,0.55)';
-      ctx.font = '500 22px -apple-system, "SF Pro Text", Arial, sans-serif';
-      ctx.fillText('Яхья · намаз, кибла, дуа', 540, 1822);
+      if (!isLong) {
+        ctx.fillStyle = 'rgba(244,241,234,0.55)';
+        ctx.font = '500 22px -apple-system, "SF Pro Text", Arial, sans-serif';
+        ctx.fillText('Яхья · намаз, кибла, дуа', 540, 1822);
+      }
       return canvas;
     });
   }
