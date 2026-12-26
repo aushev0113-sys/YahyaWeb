@@ -668,6 +668,26 @@
     toast('Не удалось скопировать');
   }
 
+  function copySilent(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () {});
+        return;
+      }
+    } catch (e) {}
+    try {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+      document.body.appendChild(area);
+      area.select();
+      area.setSelectionRange(0, text.length);
+      document.execCommand('copy');
+      document.body.removeChild(area);
+    } catch (e) {}
+  }
+
   function qiblaBearing(city) {
     var rad = Math.PI / 180;
     var lat = state.geo && typeof state.geo.lat === 'number' ? state.geo.lat : city.lat;
@@ -1344,17 +1364,29 @@
     overlay.innerHTML =
       '<div class="progress-card video-preview-card">' +
         '<video id="videoPreviewEl" class="video-preview-el" controls playsinline preload="metadata"></video>' +
-        '<div class="progress-sub">Видео с озвучкой и логотипом готово</div>' +
+        '<div class="progress-sub">Видео готово. Описание для Reels скопируется при нажатии «Поделиться» — вставьте его в поле описания.</div>' +
+        '<div class="video-caption" id="videoCaptionText"></div>' +
         '<button type="button" class="btn gold" id="videoShareBtn">Поделиться</button>' +
+        '<button type="button" class="btn" id="videoCopyBtn">Скопировать описание</button>' +
         '<button type="button" class="btn" id="videoSaveBtn">Сохранить</button>' +
         '<button type="button" class="btn" id="videoCloseBtn">Закрыть</button>' +
       '</div>';
     document.body.appendChild(overlay);
     var videoEl = document.getElementById('videoPreviewEl');
     if (videoEl) videoEl.src = url;
+    var captionEl = document.getElementById('videoCaptionText');
+    if (captionEl) captionEl.textContent = shareCaption;
+    var copyBtn = document.getElementById('videoCopyBtn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        copySilent(shareCaption);
+        toast('Описание скопировано — вставьте в Reels');
+      });
+    }
     var shareBtn = document.getElementById('videoShareBtn');
     if (shareBtn) {
       shareBtn.addEventListener('click', function () {
+        copySilent(shareCaption);
         var file = null;
         if (typeof File !== 'undefined') {
           try {
