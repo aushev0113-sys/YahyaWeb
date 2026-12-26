@@ -47,6 +47,8 @@
   var voiceAudio = null;
   var voiceAudioId = null;
   var pendingPostFocus = null;
+  var lastPostTapId = null;
+  var lastPostTapAt = 0;
 
   var state = {
     ready: false,
@@ -1534,6 +1536,46 @@
         if (res.error) { eachPost(postId, function (p) { p.likeIds = oldLikes.slice(); }); render(); toast('Не удалось поставить отметку'); }
       }).catch(function () {});
     }
+  }
+
+  function onPostDoubleTap(ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest('button, a, input, textarea, select, video, audio')) {
+      lastPostTapId = null;
+      return;
+    }
+    var card = t.closest('.post-card');
+    if (!card) {
+      lastPostTapId = null;
+      return;
+    }
+    var postId = card.getAttribute('data-post');
+    if (!postId) return;
+    var now = Date.now();
+    if (lastPostTapId === postId && now - lastPostTapAt < 350) {
+      lastPostTapId = null;
+      lastPostTapAt = 0;
+      doubleTapLike(postId);
+    } else {
+      lastPostTapId = postId;
+      lastPostTapAt = now;
+    }
+  }
+
+  function doubleTapLike(postId) {
+    var post = getPost(postId);
+    if (!post || !me) return;
+    if (post.likeIds.indexOf(me.id) === -1) toggleLike(postId);
+    var card = document.querySelector('.post-card[data-post="' + postId + '"]');
+    if (!card || card.querySelector('.post-like-pop')) return;
+    var pop = document.createElement('div');
+    pop.className = 'post-like-pop';
+    pop.innerHTML = ICON.heartFilled;
+    card.appendChild(pop);
+    setTimeout(function () {
+      if (pop.parentNode) pop.parentNode.removeChild(pop);
+    }, 650);
   }
 
   function toggleComments(postId) {
@@ -4379,6 +4421,7 @@
 
   function bindGlobal() {
     document.addEventListener('click', onClick);
+    document.addEventListener('click', onPostDoubleTap);
     document.addEventListener('input', onInput);
     document.addEventListener('keydown', onKeydown);
     document.addEventListener('visibilitychange', function () {

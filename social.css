@@ -358,10 +358,36 @@ a.icon-btn {
 }
 
 .post-card {
+  position: relative;
+  touch-action: manipulation;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.post-like-pop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: var(--gold);
+}
+
+.post-like-pop svg {
+  width: 76px;
+  height: 76px;
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.45));
+  animation: postLikePop 0.65s ease forwards;
+}
+
+@keyframes postLikePop {
+  0% { transform: scale(0.3); opacity: 0; }
+  25% { transform: scale(1.15); opacity: 1; }
+  60% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
 }
 
 .post-head {
