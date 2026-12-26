@@ -1,0 +1,31 @@
+name: Extract ayah audio
+
+on:
+  push:
+    paths:
+      - 'ayah-src.mp4'
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract audio
+        if: hashFiles('ayah-src.mp4') != ''
+        run: |
+          ffmpeg -y -i ayah-src.mp4 -vn -ac 1 -ar 44100 -b:a 96k assets/ayah-2-183.mp3
+          rm ayah-src.mp4
+
+      - name: Commit audio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "Extract audio for ayah 2:183"
+            git push origin HEAD:main
+          fi
