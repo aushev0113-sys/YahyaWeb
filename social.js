@@ -5,12 +5,16 @@
   var LOCAL_KEY = 'yahyaSocialConfig';
   var ACCOUNTS_KEY = 'yahyaSocialAccounts';
   var PAGE_LIMIT = 20;
+  var VIDEO_MAX_SECONDS = 60;
+  var VIDEO_MAX_BYTES = 30 * 1024 * 1024;
+  var VIDEO_SOURCE_MAX_BYTES = 300 * 1024 * 1024;
 
   var ICON = {
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     heartFilled: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.3-7-9.5A4.2 4.2 0 0 1 12 7.8 4.2 4.2 0 0 1 19 10.5C19 15.7 12 20 12 20Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
     comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 17 15h-5.6l-3.8 3v-3H7a2.5 2.5 0 0 1-2.5-2.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     repost: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    video: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 10.4 5-3.2v9.6l-5-3.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor"/><path d="m5 17 4.6-4.2 3.2 2.8 2.5-2.2L19.5 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H11l-4.4 3.4a.6.6 0 0 1-1-.5V16H6.5A2.5 2.5 0 0 1 4 13.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -32,6 +36,7 @@
     recoveryMode: false,
     composeText: '',
     composeImage: null,
+    composeVideo: null,
     composeBusy: false,
     feed: [],
     feedBusy: false,
@@ -513,6 +518,7 @@
     state.userPostsLoaded = false;
     state.composeText = '';
     state.composeImage = null;
+    state.composeVideo = null;
     state.composeBusy = false;
     state.prevView = 'feed';
     state.admin = { section: 'reports', loaded: {}, busy: false, reports: [], posts: [], people: [], messages: [] };
@@ -833,8 +839,12 @@
         (state.composeImage
           ? '<div class="compose-photo"><img src="' + esc(state.composeImage.url) + '" alt="Фото"><button type="button" class="icon-btn plain compose-remove" data-act="remove-compose-image" aria-label="Убрать фото">✕</button></div>'
           : '') +
+        (state.composeVideo
+          ? '<div class="compose-photo compose-video"><video class="compose-video-el" src="' + esc(state.composeVideo.url) + '" controls playsinline preload="metadata"></video><button type="button" class="icon-btn plain compose-remove" data-act="remove-compose-video" aria-label="Убрать видео">✕</button></div>'
+          : '') +
         '<div class="compose-row">' +
           '<button type="button" class="btn small" data-act="pick-compose-image">' + ICON.image + '<span>Фото</span></button>' +
+          '<button type="button" class="btn small" data-act="pick-compose-video">' + ICON.video + '<span>Видео</span></button>' +
           '<span class="hint compose-vis">Видно: ' + esc(visibilityLabel(me.visibility)) + '</span>' +
           '<button type="button" class="btn gold small" data-act="publish"' + (state.composeBusy ? ' disabled' : '') + '>' + (state.composeBusy ? 'Публикуем…' : 'Опубликовать') + '</button>' +
         '</div>' +
@@ -850,6 +860,19 @@
     }
     root.innerHTML = composer + '<div class="social-list">' + list + '</div>';
     if (!state.feedLoaded && !state.feedBusy) loadFeed(true);
+  }
+
+  function mediaHtml(post) {
+    if (post.videoUrl) {
+      return '<div class="post-video-wrap">' +
+        '<video class="post-video" src="' + esc(post.videoUrl) + '" playsinline preload="metadata" controls></video>' +
+        '<button type="button" class="post-video-play" data-act="play-video" aria-label="Воспроизвести">▶</button>' +
+      '</div>';
+    }
+    if (post.imageUrl) {
+      return '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">';
+    }
+    return '';
   }
 
   function postCard(post) {
@@ -897,11 +920,11 @@
               '</div>'
             : '') +
           (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
-          (post.imageUrl ? '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">' : '') +
+          mediaHtml(post) +
         '</div>';
     } else {
       contentHtml = (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
-        (post.imageUrl ? '<img class="post-image" src="' + esc(post.imageUrl) + '" alt="Фото" loading="lazy">' : '');
+        mediaHtml(post);
     }
     var repostTarget = isRepost ? post.repostOf : post.id;
     return '<article class="card post-card" data-post="' + esc(post.id) + '">' +
@@ -1299,6 +1322,7 @@
       authorId: row.author_id,
       text: row.text || '',
       imageUrl: row.image_url || '',
+      videoUrl: row.video_url || '',
       repostOf: row.repost_of || null,
       repostAuthor: repostAuthor,
       createdAt: row.created_at,
@@ -1314,7 +1338,7 @@
     };
   }
 
-  var POST_FIELDS = 'id, author_id, text, image_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
+  var POST_FIELDS = 'id, author_id, text, image_url, video_url, repost_of, repost_author_id, created_at, social_profiles!social_posts_author_id_fkey(nick, name, gender, avatar_url), repost_author:social_profiles!social_posts_repost_author_id_fkey(nick, name, gender, avatar_url), social_likes(user_id), social_comments(id)';
 
   function loadFeed(reset) {
     if (state.feedBusy || !me) return;
@@ -1730,9 +1754,366 @@
     });
   }
 
+  function uploadVideo(blob) {
+    var type = blob.type || 'video/mp4';
+    var ext = 'mp4';
+    if (/webm/i.test(type)) ext = 'webm';
+    else if (/quicktime/i.test(type)) ext = 'mov';
+    else if (/3gpp/i.test(type)) ext = '3gp';
+    var name = me.id + '/video-' + newId().replace(/-/g, '') + '.' + ext;
+    return sb.storage.from('social').upload(name, blob, {
+      contentType: type,
+      cacheControl: '31536000',
+      upsert: false
+    }).then(function (res) {
+      if (res.error) throw res.error;
+      var pub = sb.storage.from('social').getPublicUrl(name);
+      return pub.data.publicUrl;
+    });
+  }
+
+  function showSocialProgress(text, sub) {
+    var el = $('socialProgress');
+    if (!el) return;
+    var t = $('socialProgressText');
+    var s = $('socialProgressSub');
+    if (t) t.textContent = text || '';
+    if (s) s.textContent = sub || '';
+    el.hidden = false;
+  }
+
+  function updateSocialProgress(text, sub) {
+    var t = $('socialProgressText');
+    var s = $('socialProgressSub');
+    if (text != null && t) t.textContent = text;
+    if (sub != null && s) s.textContent = sub;
+  }
+
+  function hideSocialProgress() {
+    var el = $('socialProgress');
+    if (el) el.hidden = true;
+  }
+
+  function loadVideoMeta(url) {
+    return new Promise(function (resolve, reject) {
+      var v = document.createElement('video');
+      v.preload = 'metadata';
+      v.muted = true;
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.onloadedmetadata = function () {
+        var d = v.duration;
+        var out = {
+          duration: isFinite(d) && d > 0 ? d : 0,
+          width: v.videoWidth || 720,
+          height: v.videoHeight || 1280
+        };
+        v.onloadedmetadata = null;
+        resolve(out);
+      };
+      v.onerror = function () { reject(new Error('metadata')); };
+      v.src = url;
+    });
+  }
+
+  function supportsWebCodecsVideo() {
+    return typeof VideoEncoder !== 'undefined'
+      && typeof AudioEncoder !== 'undefined'
+      && typeof VideoFrame !== 'undefined'
+      && typeof AudioData !== 'undefined'
+      && typeof window.Mp4Muxer !== 'undefined'
+      && !!window.Mp4Muxer.Muxer
+      && !!window.Mp4Muxer.ArrayBufferTarget;
+  }
+
+  function audioDescriptionBytes(description) {
+    if (!description) return null;
+    var bytes;
+    try {
+      bytes = description instanceof Uint8Array ? description : new Uint8Array(description);
+    } catch (e) {
+      return null;
+    }
+    if (bytes.length === 2) return bytes;
+    for (var i = 0; i < bytes.length - 5; i++) {
+      if (bytes[i] === 0x05 && bytes[i + 1] === 0x80 && bytes[i + 2] === 0x80 && bytes[i + 3] === 0x80) {
+        var len = bytes[i + 4];
+        if (len > 0 && i + 5 + len <= bytes.length) {
+          return bytes.slice(i + 5, i + 5 + len);
+        }
+      }
+    }
+    return null;
+  }
+
+  function encodeUserVideo(sourceUrl, meta, audioBuffer, onRatio) {
+    return new Promise(function (resolve, reject) {
+      var video = document.createElement('video');
+      video.src = sourceUrl;
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.preload = 'auto';
+      video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+      document.body.appendChild(video);
+      var finished = false;
+      function cleanup() {
+        try { video.pause(); } catch (e) {}
+        if (video.parentNode) video.parentNode.removeChild(video);
+      }
+      var scale = Math.min(1, 1280 / Math.max(meta.width || 720, meta.height || 1280));
+      var cw = Math.max(2, Math.floor((meta.width || 720) * scale / 2) * 2);
+      var ch = Math.max(2, Math.floor((meta.height || 1280) * scale / 2) * 2);
+      var fps = 30;
+      var duration = meta.duration > 0 ? Math.min(meta.duration, VIDEO_MAX_SECONDS) : VIDEO_MAX_SECONDS;
+      var canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      var sampleRate = audioBuffer.sampleRate;
+      var target = new window.Mp4Muxer.ArrayBufferTarget();
+      var muxer = new window.Mp4Muxer.Muxer({
+        target: target,
+        video: { codec: 'avc', width: cw, height: ch },
+        audio: { codec: 'aac', numberOfChannels: 1, sampleRate: sampleRate },
+        fastStart: 'in-memory'
+      });
+      var failure = null;
+      var videoEncoder = new VideoEncoder({
+        output: function (chunk, m) {
+          try { muxer.addVideoChunk(chunk, m); } catch (e) { failure = e; }
+        },
+        error: function (e) { failure = e; }
+      });
+      var audioEncoder = new AudioEncoder({
+        output: function (chunk, m) {
+          try {
+            var outMeta;
+            if (m && m.decoderConfig) {
+              outMeta = {};
+              for (var mk in m) outMeta[mk] = m[mk];
+              var asc = audioDescriptionBytes(m.decoderConfig.description);
+              if (asc) {
+                var cfg = {};
+                for (var ck in m.decoderConfig) cfg[ck] = m.decoderConfig[ck];
+                cfg.description = asc;
+                outMeta.decoderConfig = cfg;
+              } else {
+                delete outMeta.decoderConfig;
+              }
+            }
+            muxer.addAudioChunk(chunk, outMeta);
+          } catch (e) { failure = e; }
+        },
+        error: function (e) { failure = e; }
+      });
+      try {
+        videoEncoder.configure({
+          codec: 'avc1.640028',
+          width: cw,
+          height: ch,
+          bitrate: 2500000,
+          framerate: fps,
+          latencyMode: 'quality',
+          avc: { format: 'avc' }
+        });
+        audioEncoder.configure({
+          codec: 'mp4a.40.2',
+          sampleRate: sampleRate,
+          numberOfChannels: 1,
+          bitrate: 96000
+        });
+      } catch (e) {
+        cleanup();
+        reject(e);
+        return;
+      }
+      function fail(e) {
+        if (finished) return;
+        finished = true;
+        try { videoEncoder.close(); } catch (e2) {}
+        try { audioEncoder.close(); } catch (e2) {}
+        cleanup();
+        reject(e || new Error('encode'));
+      }
+      (async function () {
+        try {
+          var channels = audioBuffer.numberOfChannels || 1;
+          var ch0 = audioBuffer.getChannelData(0);
+          var ch1 = channels > 1 ? audioBuffer.getChannelData(1) : null;
+          var pcm = ch0;
+          if (ch1) {
+            var mixed = new Float32Array(ch0.length);
+            for (var mi = 0; mi < ch0.length; mi++) mixed[mi] = (ch0[mi] + ch1[mi]) * 0.5;
+            pcm = mixed;
+          }
+          var totalSamples = Math.min(pcm.length, Math.round(duration * sampleRate));
+          var chunkSize = 24000;
+          for (var off = 0; off < totalSamples; off += chunkSize) {
+            if (failure) throw failure;
+            var size = Math.min(chunkSize, totalSamples - off);
+            var data = new Float32Array(size);
+            data.set(pcm.subarray(off, off + size));
+            var audioData = new AudioData({
+              format: 'f32-planar',
+              sampleRate: sampleRate,
+              numberOfFrames: size,
+              numberOfChannels: 1,
+              timestamp: Math.round(off * 1000000 / sampleRate),
+              data: data
+            });
+            audioEncoder.encode(audioData);
+            audioData.close();
+          }
+          await new Promise(function (res, rej) {
+            if (video.readyState >= 2) { res(); return; }
+            video.onloadeddata = res;
+            video.onerror = function () { rej(new Error('video')); };
+          });
+          try { await video.play(); } catch (e) { throw new Error('play'); }
+          var frameIndex = 0;
+          var lastRatio = -1;
+          var keyEvery = fps * 2;
+          while (!video.ended && !failure && !finished) {
+            var t = video.currentTime;
+            if (t >= duration - 0.001) break;
+            var targetIndex = Math.floor(t * fps);
+            while (frameIndex <= targetIndex) {
+              ctx.drawImage(video, 0, 0, cw, ch);
+              var frame = new VideoFrame(canvas, {
+                timestamp: Math.round(frameIndex * 1000000 / fps),
+                duration: Math.round(1000000 / fps)
+              });
+              videoEncoder.encode(frame, { keyFrame: frameIndex === 0 || frameIndex % keyEvery === 0 });
+              frame.close();
+              frameIndex++;
+              if (videoEncoder.encodeQueueSize > 8) {
+                await new Promise(function (r) { setTimeout(r, 5); });
+              }
+            }
+            if (onRatio && duration > 0) {
+              var ratio = Math.min(1, t / duration);
+              if (ratio - lastRatio > 0.02) {
+                lastRatio = ratio;
+                onRatio(ratio);
+              }
+            }
+            await new Promise(function (r) { requestAnimationFrame(function () { r(); }); });
+          }
+          if (frameIndex === 0) {
+            ctx.drawImage(video, 0, 0, cw, ch);
+            var first = new VideoFrame(canvas, { timestamp: 0, duration: Math.round(1000000 / fps) });
+            videoEncoder.encode(first, { keyFrame: true });
+            first.close();
+          }
+          if (failure) throw failure;
+          await videoEncoder.flush();
+          await audioEncoder.flush();
+          if (failure) throw failure;
+          muxer.finalize();
+          if (finished) return;
+          finished = true;
+          try { videoEncoder.close(); } catch (e2) {}
+          try { audioEncoder.close(); } catch (e2) {}
+          cleanup();
+          resolve(new Blob([target.buffer], { type: 'video/mp4' }));
+        } catch (e) {
+          fail(e);
+        }
+      })();
+    });
+  }
+
+  function compressVideo(file, sourceUrl, meta, onRatio) {
+    var fallback = function () {
+      if (file.size <= VIDEO_MAX_BYTES) return Promise.resolve(file);
+      return Promise.reject(new Error('too-big'));
+    };
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!supportsWebCodecsVideo() || !AC) return fallback();
+    return fetch(file).then(function (resp) {
+      return resp.arrayBuffer();
+    }).then(function (bytes) {
+      var actx = new AC();
+      return new Promise(function (resolve, reject) {
+        try {
+          actx.decodeAudioData(bytes.slice(0), resolve, reject);
+        } catch (err) {
+          reject(err);
+        }
+      }).then(function (audioBuffer) {
+        try { actx.close(); } catch (err) {}
+        return encodeUserVideo(sourceUrl, meta, audioBuffer, onRatio);
+      }).catch(function () {
+        try { actx.close(); } catch (err) {}
+        return fallback();
+      });
+    }).catch(function () {
+      return fallback();
+    });
+  }
+
+  function onVideoPicked(file) {
+    if (!file) return;
+    if (!/^video\//i.test(file.type || '') && !/\.(mp4|mov|m4v|webm|mkv|3gp)$/i.test(file.name || '')) {
+      toast('Выберите видеофайл');
+      return;
+    }
+    if (file.size > VIDEO_SOURCE_MAX_BYTES) {
+      toast('Видео слишком большое (до 300 МБ)');
+      return;
+    }
+    var sourceUrl = URL.createObjectURL(file);
+    showSocialProgress('Проверяем видео…', '');
+    loadVideoMeta(sourceUrl).then(function (meta) {
+      if (meta.duration > VIDEO_MAX_SECONDS + 0.6) {
+        URL.revokeObjectURL(sourceUrl);
+        hideSocialProgress();
+        toast('Видео должно быть не длиннее 60 секунд');
+        return null;
+      }
+      showSocialProgress('Сжимаем видео…', '0%');
+      return compressVideo(file, sourceUrl, meta, function (ratio) {
+        updateSocialProgress(null, Math.round(ratio * 100) + '%');
+      }).then(function (blob) {
+        URL.revokeObjectURL(sourceUrl);
+        if (!blob) return null;
+        if (blob.size > VIDEO_MAX_BYTES) {
+          hideSocialProgress();
+          toast('Видео больше 30 МБ — выберите покороче');
+          return null;
+        }
+        hideSocialProgress();
+        if (state.composeVideo && state.composeVideo.url) URL.revokeObjectURL(state.composeVideo.url);
+        if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
+        state.composeImage = null;
+        var seconds = meta.duration > 0 ? Math.min(meta.duration, VIDEO_MAX_SECONDS) : VIDEO_MAX_SECONDS;
+        state.composeVideo = {
+          blob: blob,
+          url: URL.createObjectURL(blob),
+          duration: seconds
+        };
+        toast('Видео готово: ' + Math.max(1, Math.round(seconds)) + ' с');
+        render();
+        return null;
+      });
+    }).catch(function () {
+      URL.revokeObjectURL(sourceUrl);
+      hideSocialProgress();
+      toast('Не удалось обработать видео');
+    });
+  }
+
   function onFilePicked(file) {
     var target = state.pickTarget;
     state.pickTarget = null;
+    if (!target) {
+      target = /^video\//i.test(file.type || '') ? 'compose-video' : 'compose';
+    }
+    if (target === 'compose-video') {
+      onVideoPicked(file);
+      return;
+    }
     if (target === 'avatar') {
       compressImage(file, 480, 0.85).then(function (blob) {
         return uploadImage(blob, 'avatars');
@@ -1764,18 +2145,32 @@
   function publishPost() {
     if (state.composeBusy) return;
     var text = String(state.composeText || '').trim();
-    if (!text && !state.composeImage) {
-      toast('Напишите что-нибудь или добавьте фото');
+    if (!text && !state.composeImage && !state.composeVideo) {
+      toast('Напишите что-нибудь или добавьте фото или видео');
       return;
     }
     state.composeBusy = true;
     render();
-    var chain = Promise.resolve('');
+    var imageUrl = null;
+    var videoUrl = null;
+    var chain = Promise.resolve();
     if (state.composeImage) {
-      chain = chain.then(function () { return uploadImage(state.composeImage.blob, 'posts'); });
+      chain = chain.then(function () {
+        return uploadImage(state.composeImage.blob, 'posts').then(function (url) { imageUrl = url; });
+      });
     }
-    chain.then(function (imageUrl) {
-      return sb.from('social_posts').insert({ author_id: me.id, text: text, image_url: imageUrl || null }).select('id').single();
+    if (state.composeVideo) {
+      chain = chain.then(function () {
+        return uploadVideo(state.composeVideo.blob).then(function (url) { videoUrl = url; });
+      });
+    }
+    chain.then(function () {
+      return sb.from('social_posts').insert({
+        author_id: me.id,
+        text: text,
+        image_url: imageUrl,
+        video_url: videoUrl
+      }).select('id').single();
     }).then(function (res) {
       state.composeBusy = false;
       if (res.error) {
@@ -1784,8 +2179,10 @@
         return;
       }
       if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
+      if (state.composeVideo && state.composeVideo.url) URL.revokeObjectURL(state.composeVideo.url);
       state.composeText = '';
       state.composeImage = null;
+      state.composeVideo = null;
       toast('Опубликовано');
       state.profilePostsLoaded = false;
       loadFeed(true);
@@ -2100,7 +2497,7 @@
   function toggleRepost(originalId) {
     if (!me || !originalId) return;
     closeSheet();
-    var postFields = 'id, author_id, text, image_url, repost_of';
+    var postFields = 'id, author_id, text, image_url, video_url, repost_of';
     sb.from('social_posts')
       .select(postFields)
       .eq('id', originalId)
@@ -2140,6 +2537,7 @@
                 author_id: me.id,
                 text: orig.text || '',
                 image_url: orig.image_url || null,
+                video_url: orig.video_url || null,
                 repost_of: realId,
                 repost_author_id: orig.author_id
               })
@@ -2327,7 +2725,7 @@
               kindLabel = 'Запись';
               var p = posts[r.target_id];
               target = p
-                ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: p.text || (p.image_url ? '[фото]' : '[без текста]') }
+                ? { exists: true, authorId: p.author_id, authorName: (p.social_profiles || {}).name || (p.social_profiles || {}).nick || 'Автор', text: p.text || (p.video_url ? '[видео]' : (p.image_url ? '[фото]' : '[без текста]')) }
                 : { exists: false, text: 'Запись уже удалена' };
             } else if (r.target_kind === 'comment') {
               kindLabel = 'Комментарий';
@@ -2372,7 +2770,7 @@
     state.admin.busy = true;
     if (state.view === 'admin') render();
     sb.from('social_posts')
-      .select('id, text, image_url, repost_of, created_at, author_id, social_profiles!social_posts_author_id_fkey(nick, name)')
+      .select('id, text, image_url, video_url, repost_of, created_at, author_id, social_profiles!social_posts_author_id_fkey(nick, name)')
       .order('created_at', { ascending: false })
       .limit(50)
       .then(function (res) {
@@ -2502,7 +2900,7 @@
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var prof = p.social_profiles || {};
-      var text = p.text || (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]'));
+      var text = p.text || (p.video_url ? '[видео]' : (p.image_url ? '[фото]' : (p.repost_of ? '[репост]' : '[без текста]')));
       html += '<div class="card admin-row">' +
         '<div class="admin-row-head">' +
           '<span class="admin-row-name">' + esc(prof.name || prof.nick || 'Автор') + ' <span class="post-nick">@' + esc(prof.nick || '') + '</span></span>' +
@@ -2788,11 +3186,28 @@
     if (act === 'submit-auth') { submitAuth(); return; }
     if (act === 'forgot') { forgotPassword(); return; }
     if (act === 'save-password') { savePassword(); return; }
-    if (act === 'pick-compose-image') { state.pickTarget = 'compose'; triggerFilePicker(); return; }
+    if (act === 'pick-compose-image') { state.pickTarget = 'compose'; triggerFilePicker('image/*'); return; }
+    if (act === 'pick-compose-video') { state.pickTarget = 'compose-video'; triggerFilePicker('video/*'); return; }
     if (act === 'remove-compose-image') {
       if (state.composeImage && state.composeImage.url) URL.revokeObjectURL(state.composeImage.url);
       state.composeImage = null;
       render();
+      return;
+    }
+    if (act === 'remove-compose-video') {
+      if (state.composeVideo && state.composeVideo.url) URL.revokeObjectURL(state.composeVideo.url);
+      state.composeVideo = null;
+      render();
+      return;
+    }
+    if (act === 'play-video') {
+      var wrap = el.parentNode;
+      var vidEl = wrap ? wrap.querySelector('video') : null;
+      if (vidEl) {
+        var playRes = vidEl.play();
+        if (playRes && playRes.catch) playRes.catch(function () {});
+      }
+      el.hidden = true;
       return;
     }
     if (act === 'publish') { publishPost(); return; }
@@ -2874,9 +3289,11 @@
     if (act === 'logout') { logout(); return; }
   }
 
-  function triggerFilePicker() {
+  function triggerFilePicker(accept) {
     var input = $('socialFileInput');
-    if (input) input.click();
+    if (!input) return;
+    input.setAttribute('accept', accept || 'image/*');
+    input.click();
   }
 
   function onInput(ev) {

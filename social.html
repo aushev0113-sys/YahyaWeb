@@ -68,8 +68,16 @@
   </div>
 
   <input type="file" id="socialFileInput" accept="image/*" hidden>
+  <div id="socialProgress" class="progress-backdrop" hidden>
+    <div class="progress-card">
+      <div class="progress-spinner"></div>
+      <p class="progress-text" id="socialProgressText"></p>
+      <p class="progress-sub" id="socialProgressSub"></p>
+    </div>
+  </div>
   <div id="socialToast" class="toast" hidden></div>
 
+  <script src="vendor/mp4-muxer.js"></script>
   <script src="vendor/supabase.js"></script>
   <script src="data/social-config.js"></script>
   <script src="social.js"></script>
