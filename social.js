@@ -58,6 +58,12 @@
   var lpX = 0;
   var lpY = 0;
   var reactionBusy = false;
+  var mentionTimer = null;
+  var mentionSeq = 0;
+  var mentionInputId = null;
+  var mentionStart = 0;
+  var mentionEnd = 0;
+  var mentionCache = {};
 
   var state = {
     ready: false,
@@ -589,6 +595,8 @@
     state.notifFilter = 'all';
     state.notifUnread = {};
     state.bookmarkIds = [];
+    mentionCache = {};
+    closeMentionSuggest();
     state.bookmarks = [];
     state.bookmarksLoaded = false;
     state.bookmarksBusy = false;
@@ -789,9 +797,20 @@
 
   // MARK: - Render
 
+  function closeMentionSuggest() {
+    if (mentionTimer) {
+      clearTimeout(mentionTimer);
+      mentionTimer = null;
+    }
+    mentionInputId = null;
+    var box = $('mentionSuggest');
+    if (box) box.hidden = true;
+  }
+
   function render() {
     var root = $('socialView');
     if (!root) return;
+    closeMentionSuggest();
     var tabbar = $('socialTabbar');
     var signedIn = !!(session && me && state.ready);
     updateBell(signedIn);
@@ -994,7 +1013,7 @@
               ? '<button type="button" class="link-btn small" data-act="delete-comment" data-id="' + esc(c.id) + '" data-post="' + esc(post.id) + '">Убрать</button>'
               : '') +
           '</div>' +
-          '<div class="comment-text">' + esc(c.text) + '</div>' +
+          '<div class="comment-text">' + linkifyMentions(c.text) + '</div>' +
         '</div>';
       }
       if (!comments.length) commentsHtml += '<p class="hint">Комментариев пока нет.</p>';
@@ -1019,11 +1038,11 @@
                 '</button>' +
               '</div>'
             : '') +
-          (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
+          (post.text ? '<p class="post-text">' + linkifyMentions(post.text) + '</p>' : '') +
           mediaHtml(post) +
         '</div>';
     } else {
-      contentHtml = (post.text ? '<p class="post-text">' + esc(post.text) + '</p>' : '') +
+      contentHtml = (post.text ? '<p class="post-text">' + linkifyMentions(post.text) + '</p>' : '') +
         mediaHtml(post);
     }
     var repostTarget = isRepost ? post.repostOf : post.id;
@@ -3978,6 +3997,179 @@
     if (dx * dx + dy * dy > 144) cancelChatLongPress();
   }
 
+  function mentionContextAt(input) {
+    if (!input) return null;
+    var value = String(input.value || '');
+    var pos = typeof input.selectionStart === 'number' ? input.selectionStart : value.length;
+    var before = value.slice(0, pos);
+    var m = /(^|[^A-Za-z0-9_.])@([A-Za-z0-9_.]*)$/.exec(before);
+    if (!m) return null;
+    var query = m[2];
+    if (query.length > 24) return null;
+    return { start: pos - query.length - 1, end: pos, query: query };
+  }
+
+  function textMentionsNick(text, nick) {
+    if (!nick) return false;
+    var s = String(text || '');
+    var re = /(^|[^A-Za-z0-9_.])@([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g;
+    var target = String(nick).toLowerCase();
+    var m;
+    while ((m = re.exec(s))) {
+      if (m[2].toLowerCase() === target) return true;
+    }
+    return false;
+  }
+
+  function linkifyMentions(text) {
+    var s = String(text || '');
+    var re = /(^|[^A-Za-z0-9_.])@([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)/g;
+    var out = '';
+    var last = 0;
+    var m;
+    while ((m = re.exec(s))) {
+      var start = m.index + m[1].length;
+      var nick = m[2];
+      out += esc(s.slice(last, start));
+      out += '<button type="button" class="mention-link" data-act="open-mention" data-nick="' + esc(nick) + '">@' + esc(nick) + '</button>';
+      last = re.lastIndex;
+    }
+    out += esc(s.slice(last));
+    return out;
+  }
+
+  function ensureMentionBox() {
+    var box = $('mentionSuggest');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'mentionSuggest';
+    box.className = 'mention-suggest';
+    box.hidden = true;
+    box.addEventListener('pointerdown', function (ev) { ev.preventDefault(); });
+    document.body.appendChild(box);
+    return box;
+  }
+
+  function positionMentionBox(box, input) {
+    var rect = input.getBoundingClientRect();
+    var maxH = 220;
+    box.style.maxHeight = maxH + 'px';
+    var boxH = Math.min(box.offsetHeight || maxH, maxH);
+    var below = window.innerHeight - rect.bottom;
+    var top;
+    if (below >= boxH + 12 || rect.top < window.innerHeight / 2) top = rect.bottom + 6;
+    else top = Math.max(8, rect.top - boxH - 6);
+    box.style.left = Math.max(8, rect.left) + 'px';
+    box.style.width = Math.max(200, Math.min(rect.width, window.innerWidth - 16)) + 'px';
+    box.style.top = top + 'px';
+  }
+
+  function showMentionSuggest(input, items) {
+    var box = ensureMentionBox();
+    var filtered = (items || []).filter(function (p) {
+      return p && p.id && p.nick && p.id !== me.id;
+    }).slice(0, 8);
+    if (!filtered.length) {
+      box.innerHTML = '<div class="mention-empty">Никого не нашли</div>';
+    } else {
+      var html = '';
+      for (var i = 0; i < filtered.length; i++) {
+        var p = filtered[i];
+        html += '<button type="button" class="mention-row" data-act="pick-mention" data-target="' + esc(input.id) + '" data-nick="' + esc(p.nick) + '" data-id="' + esc(p.id) + '">' +
+          avatarHtml(p, 'sm') +
+          '<span class="mention-row-text">' +
+            '<span class="mention-row-name">' + esc(p.name || p.nick) + '</span>' +
+            '<span class="mention-row-nick">@' + esc(p.nick) + '</span>' +
+          '</span>' +
+        '</button>';
+      }
+      box.innerHTML = html;
+    }
+    box.hidden = false;
+    positionMentionBox(box, input);
+  }
+
+  function maybeShowMentions(input) {
+    if (!input || !input.id) return;
+    if (input.id !== 'composeText' && input.id.indexOf('commentInput-') !== 0) return;
+    var ctx = mentionContextAt(input);
+    if (!ctx) {
+      closeMentionSuggest();
+      return;
+    }
+    mentionInputId = input.id;
+    mentionStart = ctx.start;
+    mentionEnd = ctx.end;
+    var query = ctx.query;
+    if (mentionTimer) clearTimeout(mentionTimer);
+    mentionTimer = setTimeout(function () {
+      mentionTimer = null;
+      var seq = ++mentionSeq;
+      var q = query;
+      var req = sb.from('social_profiles').select('id, nick, name, gender, avatar_url');
+      if (q) req = req.or('nick.ilike.' + q + '%,name.ilike.%' + q + '%');
+      req.order('nick', { ascending: true }).limit(8).then(function (res) {
+        if (seq !== mentionSeq) return;
+        if (!mentionInputId || mentionInputId !== input.id) return;
+        if (document.activeElement !== input) return;
+        showMentionSuggest(input, res && !res.error ? (res.data || []) : []);
+      }).catch(function () {
+        if (seq === mentionSeq && mentionInputId === input.id) showMentionSuggest(input, []);
+      });
+    }, 160);
+  }
+
+  function pickMention(el) {
+    var targetId = el.getAttribute('data-target') || mentionInputId;
+    var nick = el.getAttribute('data-nick') || '';
+    var uid = el.getAttribute('data-id') || '';
+    var input = targetId ? $(targetId) : null;
+    if (!input || !nick) { closeMentionSuggest(); return; }
+    var value = String(input.value || '');
+    var start = typeof mentionStart === 'number' ? mentionStart : value.lastIndexOf('@');
+    var end = typeof mentionEnd === 'number' ? mentionEnd : value.length;
+    if (start < 0) start = 0;
+    if (end < start) end = start;
+    var insert = '@' + nick + ' ';
+    var next = value.slice(0, start) + insert + value.slice(end);
+    var maxLen = typeof input.maxLength === 'number' && input.maxLength > 0 ? input.maxLength : 0;
+    if (maxLen && next.length > maxLen) next = next.slice(0, maxLen);
+    input.value = next;
+    if (uid) mentionCache[nick.toLowerCase()] = uid;
+    if (input.id === 'composeText') state.composeText = next;
+    var pos = Math.min(next.length, start + insert.length);
+    try {
+      input.focus();
+      input.setSelectionRange(pos, pos);
+    } catch (e) {}
+    closeMentionSuggest();
+  }
+
+  function openMention(nick) {
+    if (!nick || !me) return;
+    closeMentionSuggest();
+    var key = String(nick).toLowerCase();
+    if (mentionCache[key]) {
+      openUser(mentionCache[key]);
+      return;
+    }
+    sb.from('social_profiles')
+      .select('id, nick')
+      .ilike('nick', nick)
+      .limit(20)
+      .then(function (res) {
+        if (!res || res.error) { toast('Не удалось открыть профиль'); return; }
+        var rows = res.data || [];
+        var hit = null;
+        for (var i = 0; i < rows.length; i++) {
+          if (String(rows[i].nick || '').toLowerCase() === key) { hit = rows[i]; break; }
+        }
+        if (!hit) { toast('Пользователь @' + nick + ' не найден'); return; }
+        mentionCache[key] = hit.id;
+        openUser(hit.id);
+      }).catch(function () { toast('Нет связи с сервером'); });
+  }
+
   function sendMessage() {
     var input = $('chatInput');
     var text = input ? input.value.trim() : '';
@@ -4112,6 +4304,7 @@
     if (n.kind === 'request') return name + ' хочет подписаться на вас';
     if (n.kind === 'follow') return name + ' подписался на вас';
     if (n.kind === 'message') return name + ' отправил вам сообщение';
+    if (n.kind === 'mention') return name + (n.mentionKind === 'comment' ? ' упомянул вас в комментарии' : ' упомянул вас в записи');
     return name;
   }
 
@@ -4175,12 +4368,30 @@
       .neq('sender_id', uid)
       .order('created_at', { ascending: false })
       .limit(50);
-    return Promise.all([qPosts, qFollows, qMessages]).then(function (out) {
+    var myNick = me.nick || '';
+    var mentionPattern = myNick ? '%@' + myNick + '%' : '';
+    var qMentionPosts = myNick
+      ? sb.from('social_posts')
+        .select('id, author_id, text, created_at')
+        .ilike('text', mentionPattern)
+        .order('created_at', { ascending: false })
+        .limit(50)
+      : Promise.resolve({ data: [] });
+    var qMentionComments = myNick
+      ? sb.from('social_comments')
+        .select('id, post_id, author_id, text, created_at')
+        .ilike('text', mentionPattern)
+        .order('created_at', { ascending: false })
+        .limit(50)
+      : Promise.resolve({ data: [] });
+    return Promise.all([qPosts, qFollows, qMessages, qMentionPosts, qMentionComments]).then(function (out) {
       if (seq !== state.notifSeq || !me || me.id !== uid) return;
       var postsRes = out[0] || {};
       var followsRes = out[1] || {};
       var messagesRes = out[2] || {};
-      if (postsRes.error && followsRes.error && messagesRes.error) {
+      var mentionPostsRes = out[3] || {};
+      var mentionCommentsRes = out[4] || {};
+      if (postsRes.error && followsRes.error && messagesRes.error && mentionPostsRes.error && mentionCommentsRes.error) {
         state.notificationsBusy = false;
         if (state.view === 'notifications') render();
         return;
@@ -4219,6 +4430,34 @@
           actorId: m.sender_id,
           conversationId: m.conversation_id,
           read: !!m.read_at
+        });
+      });
+      (mentionPostsRes.data || []).forEach(function (p) {
+        if (!p || p.author_id === uid) return;
+        if (!textMentionsNick(p.text, myNick)) return;
+        actorIds[p.author_id] = true;
+        events.push({
+          id: 'mention-post:' + p.id,
+          kind: 'mention',
+          mentionKind: 'post',
+          createdAt: p.created_at,
+          actorId: p.author_id,
+          postId: p.id,
+          read: false
+        });
+      });
+      (mentionCommentsRes.data || []).forEach(function (c) {
+        if (!c || c.author_id === uid) return;
+        if (!textMentionsNick(c.text, myNick)) return;
+        actorIds[c.author_id] = true;
+        events.push({
+          id: 'mention-comment:' + c.id,
+          kind: 'mention',
+          mentionKind: 'comment',
+          createdAt: c.created_at,
+          actorId: c.author_id,
+          postId: c.post_id,
+          read: false
         });
       });
       var ids = Object.keys(actorIds);
@@ -4279,7 +4518,7 @@
       if (state.notifications[i].id === id) { n = state.notifications[i]; break; }
     }
     if (!n) return;
-    if (n.kind === 'like' || n.kind === 'comment') {
+    if (n.kind === 'like' || n.kind === 'comment' || n.kind === 'mention') {
       openPostFromNotification(n.postId);
       return;
     }
@@ -4421,7 +4660,7 @@
     var text = post.text || (post.videoUrl ? 'Запись с видео' : (post.imageUrl ? 'Запись с фото' : 'Запись без текста'));
     return '<div class="card bookmark-card">' +
       '<div class="bookmark-body">' +
-        '<p class="post-text' + (post.text ? '' : ' muted') + '">' + esc(text) + '</p>' +
+        '<p class="post-text' + (post.text ? '' : ' muted') + '">' + linkifyMentions(text) + '</p>' +
         '<p class="bookmark-author">' + esc(name) + (a.nick ? ' · @' + esc(a.nick) : '') + (post.edited ? ' · изменено' : '') + '</p>' +
       '</div>' +
       '<button type="button" class="icon-btn plain bookmark-remove" data-act="bookmark" data-id="' + esc(post.id) + '" aria-label="Убрать из закладок">' + ICON.bookmarkFilled + '</button>' +
@@ -4646,6 +4885,8 @@
     if (act === 'send-message') { sendMessage(); return; }
     if (act === 'react-message') { toggleReaction(id, el.getAttribute('data-emoji') || ''); return; }
     if (act === 'reaction-chip') { toggleReaction(id, el.getAttribute('data-emoji') || ''); return; }
+    if (act === 'pick-mention') { pickMention(el); return; }
+    if (act === 'open-mention') { openMention(el.getAttribute('data-nick') || ''); return; }
     if (act === 'voice-toggle') { toggleVoiceRecording(); return; }
     if (act === 'play-voice') { toggleVoicePlayback(el); return; }
     if (act === 'visibility') {
@@ -4679,7 +4920,15 @@
     if (t.id === 'authPassword') { state.authForm.password = t.value; return; }
     if (t.id === 'authNick') { state.authForm.nick = t.value; return; }
     if (t.id === 'authName') { state.authForm.name = t.value; return; }
-    if (t.id === 'composeText') { state.composeText = t.value; return; }
+    if (t.id === 'composeText') {
+      state.composeText = t.value;
+      maybeShowMentions(t);
+      return;
+    }
+    if (t.id.indexOf('commentInput-') === 0) {
+      maybeShowMentions(t);
+      return;
+    }
     if (t.id === 'bookmarksSearch') {
       state.bookmarksQuery = t.value;
       renderBookmarksList();
@@ -4732,6 +4981,20 @@
       var msgId = bubble.getAttribute('data-msg');
       if (msgId) openReactionPicker(msgId);
     });
+    document.addEventListener('focusout', function (ev) {
+      var t = ev.target;
+      if (!t || !t.id) return;
+      if (t.id === 'composeText' || t.id.indexOf('commentInput-') === 0) {
+        setTimeout(function () {
+          var box = $('mentionSuggest');
+          if (box && !box.hidden && document.activeElement !== t) closeMentionSuggest();
+        }, 180);
+      }
+    });
+    window.addEventListener('scroll', function () {
+      var box = $('mentionSuggest');
+      if (box && !box.hidden) closeMentionSuggest();
+    }, true);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
       if (!session || !me || !state.ready) return;
