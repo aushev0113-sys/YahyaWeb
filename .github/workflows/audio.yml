@@ -1,0 +1,25 @@
+name: Audio silence report
+
+on:
+  push:
+    paths:
+      - .github/workflows/audio.yml
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Report silences
+        run: |
+          for f in assets/duas/tasbih.mp3 assets/duas/forgiveness_health.mp3 assets/duas/hawla.mp3; do
+            echo "=== $f"
+            ffprobe -v error -show_entries format=duration -of default=nw=1 "$f"
+            ffmpeg -hide_banner -nostats -i "$f" -af silencedetect=noise=-32dB:d=0.25 -f null - 2>&1 | grep -E "silence_(start|end)" || true
+          done
+          exit 1
