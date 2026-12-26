@@ -836,12 +836,27 @@ a.icon-btn {
   justify-content: flex-end;
 }
 
-.bubble {
+.bubble-col {
   max-width: 82%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.bubble-row.mine .bubble-col {
+  align-items: flex-end;
+}
+
+.bubble {
+  max-width: 100%;
   padding: 9px 13px 7px;
   border-radius: 18px 18px 18px 6px;
   background: var(--panel-soft);
   border: 1px solid var(--line);
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .bubble.mine {
@@ -862,6 +877,63 @@ a.icon-btn {
   font-size: 10px;
   color: var(--muted);
   text-align: right;
+}
+
+.reaction-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.reaction-chip.mine {
+  border-color: rgba(233, 195, 117, 0.55);
+  background: rgba(233, 195, 117, 0.18);
+}
+
+.reaction-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.reaction-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.reaction-option {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.reaction-option.selected {
+  border-color: rgba(233, 195, 117, 0.6);
+  background: rgba(233, 195, 117, 0.18);
 }
 
 .voice-bubble {
