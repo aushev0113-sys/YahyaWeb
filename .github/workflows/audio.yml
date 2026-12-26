@@ -1,0 +1,25 @@
+name: Dua audio audit
+
+on:
+  push:
+    paths:
+      - .github/workflows/audio.yml
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Report durations and silences
+        run: |
+          for f in assets/duas/*.mp3; do
+            echo "=== $f"
+            ffprobe -v error -show_entries format=duration -of default=nw=1 "$f"
+            ffmpeg -hide_banner -nostats -i "$f" -af silencedetect=noise=-30dB:d=0.2 -f null - 2>&1 | grep -E "silence_(start|end)" || true
+          done
+          exit 1
